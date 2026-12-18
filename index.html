@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>BLOCKVERSE</title>
+  <link rel="icon" href="assets/icons/icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body data-state="menu">
+  <div id="intro">
+    <img src="assets/icons/studio.svg" alt="ShadowArc Games">
+    <p>Made by ShadowArc Games</p>
+  </div>
+
+  <canvas id="game"></canvas>
+
+  <section id="menu" class="screen">
+    <h1>BLOCK<span>VERSE</span></h1>
+    <p>Explore. Dig. Build.</p>
+    <form id="start" class="panel">
+      <label for="seed">World seed</label>
+      <input id="seed" maxlength="32" autocomplete="off" placeholder="Leave empty for a random world">
+      <button type="submit" class="primary">Play</button>
+      <p id="error" role="alert"></p>
+      <small>Desktop: WASD move · Space jump · Shift sprint · C crouch · Left/right click break/place · Middle click pick · 1–9 blocks · Esc pause</small>
+      <small class="credit">Made by ShadowArc Games</small>
+    </form>
+  </section>
+
+  <section id="loading" class="screen"><p>Shaping your world…</p></section>
+
+  <section id="paused" class="screen">
+    <div class="panel">
+      <h2>Paused</h2>
+      <label for="radius">Render distance: <b id="radius-value"></b></label>
+      <input id="radius" type="range" step="1">
+      <label for="volume">Sound volume</label>
+      <input id="volume" type="range" min="0" max="100" step="5">
+      <label for="graphics">Graphics</label>
+      <select id="graphics"><option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>ULTRA</option><option>CUSTOM</option></select>
+      <button id="resume" class="primary">Resume</button>
+      <button id="quit">Main menu</button>
+      <small>Saving arrives in Milestone 4. Leaving discards your changes.</small>
+    </div>
+  </section>
+
+  <div id="hud">
+    <div id="crosshair"></div>
+    <div id="debug"></div>
+    <div id="toast"></div>
+    <div id="touch">
+      <div id="look"></div>
+      <div id="stick"><i></i></div>
+      <button class="act" id="b-break" data-hold="break">Break</button>
+      <button class="act" id="b-place" data-hold="place">Place</button>
+      <button class="act" id="b-jump" data-hold="jump">Jump</button>
+      <button class="act" id="b-sprint" data-toggle="sprint" aria-pressed="false">Sprint</button>
+      <button class="act" id="b-interact" data-tap="interact" style="display:none">Dragon</button>
+      <button class="act" id="b-crouch" data-toggle="crouch" aria-pressed="false">Crouch</button>
+    </div>
+    <button id="pause" aria-label="Pause">❚❚</button>
+    <button id="test-btn" aria-label="Test panel">TEST</button>
+    <div id="prompt"></div>
+    <div id="hotbar"></div>
+  </div>
+
+  <aside id="testpanel" aria-label="Test panel"></aside>
+  <div id="audio-hint">Tap anywhere once to start sound and music</div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
