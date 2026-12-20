@@ -58,6 +58,35 @@ Tested = 10 unit tests (flight, AI, taming, save/restore) + browser test with re
 | Test panel Dragons section (spawn each type, tamed/flying, tame, ride, remove, live readouts) | yes | spawn and ride tested |
 | Saving dragons | partial | serialize/restore written and unit tested; **not connected: no save system yet** |
 
+## Added: performance and stability update
+Everything below was run for real. Where something was NOT done or NOT measurable, it says so.
+
+### What was added
+- **Chunk meshing in web workers** (`src/terrain/worker.js`, `src/perf/workerpool.js`): terrain generation and meshing both run in a small worker pool (1-3 workers, chosen from CPU cores). Data moves as typed arrays. A crashed worker is replaced and its job retried; after 3 crashes in a row the pool falls back to running on the main thread. The chunk you edit is still rebuilt at once on the main thread so a placed or broken block shows on the same frame.
+- **Greedy meshing** (`src/world/mesher.js`): flat, evenly lit faces on one plane with the same texture are merged into one quad (a shader repeats the texture). Faces with ambient-occlusion or light gradients, and lowered water tops, stay single quads. Tests prove it draws exactly what the old mesher drew.
+- **Smarter streaming** (`src/world/streamer.js`, `chunkpriority.js`): chunks ahead of the camera and near the player load first; work is only sent when a worker is free, so out-of-range work is never started and late results are dropped; meshes are dropped 1 chunk and data 2 chunks outside the view distance (no reload flicker at the edge); hard cap of 900 loaded chunks; chunks completely inside the fog are not drawn.
+- **Faster block lookups** (`src/world/voxels.js`): the last chunk is remembered, so physics and AI no longer build a string key on every block read.
+- **Block outline raycast** only runs when the camera or the world changed.
+- **PerformanceProfiler + overlay** (`src/perf/profiler.js`, `dashboard.js`): FPS, 1% low, frame-time graph, spikes, game-code time per frame, draw calls, triangles, chunk and worker numbers, memory estimates, JS heap (Chromium only), warnings that explain likely bottlenecks. Open it from the test panel (T) > Performance. GPU time and GPU memory are NOT readable by web pages; "GPU-bound" is only an inference and is labelled so.
+- **UpdateScheduler** (`src/perf/scheduler.js`): background jobs (room echo analysis, adaptive checks, autosave) run at their own rates; a paused tab never causes a catch-up jump.
+- **Adaptive performance** (`src/perf/adaptive.js`, `settings.js`, `framelimiter.js`, `src/core/quality.js`): first launch times the device and picks a starting profile (only if you had no saved graphics choice). While playing, sustained slow frames lower resolution, then view distance, then particles (7 levels); calm periods restore them one step at a time. Hysteresis, cooldowns, eased resolution changes and a "that level failed, do not retry for 2 minutes" rule stop flapping. It only lowers a temporary layer; your saved settings are never rewritten. Profiles: AUTO, VERY LOW, LOW, MEDIUM, HIGH, ULTRA, CUSTOM. Options: Auto optimization, Adaptive resolution, Battery saver, FPS limit (30-120), dragon draw distance, background simulation, chunk loading budget, worker count (next world), Restore recommended.
+- **Dragon level of detail** (`src/dragons/lod.js`): dragons near you update every frame, farther ones every 2nd/5th/10th frame with the accumulated time; beyond the draw distance they are hidden. The ridden dragon and nearby tamed dragons always update every frame.
+- **World saves** (`src/storage/saves.js`, IndexedDB): your block changes, position and clock are saved per seed (only changed blocks, in batches, in one atomic transaction). Terrain is regenerated from the seed. Unreadable saves disable saving instead of being overwritten; records from a newer game version are never overwritten; a full disk is reported once and retried. Saves flush when the tab is hidden or closed.
+- **Mobile robustness**: graphics context loss and restore, audio suspended while hidden, orientation change resize, FPS limiter, frame-time-based pressure inference (no fake battery/temperature reading; the Battery API is used only where the browser has it).
+
+### Measured (honest)
+CPU numbers come from `node scripts/bench.mjs` on the sandbox machine (a server CPU, not a phone): see the table in `docs/PERFORMANCE.md`. All 22 browser checks in `tests/perf.mjs` pass on real Three.js with software rendering. **Frame rates on real phones were NOT measured** (no device was available); the sandbox renders about 1 frame every few seconds, so FPS numbers from it mean nothing.
+
+### Not done / not applicable (said plainly)
+- The game has no grass blades, flowers, trees as separate objects, dynamic lights, SSAO, SSR, shadows or water reflections, so there was nothing to instance, batch or throttle. No such systems were invented.
+- No chunk LOD (distant chunks are full detail) and no occlusion culling. At view distances up to 10 chunks the measured gain did not justify the risk of visual popping.
+- No KTX2/texture compression: the only texture is a 16 px atlas drawn in code.
+- Save data is not compressed (edit records are a few hundred bytes).
+- Dragons are not saved, only blocks, position and the clock/weather.
+- Worker count changes apply at the next world start.
+- The adaptive thresholds are reasonable defaults but were tuned by unit tests, not on real devices.
+- The prompt text was cut off before section 23 ended; sections 23-30 were taken from the second file. Test scenarios 6 (village), 10 (reflections), 11 (many entities) and Android low/mid/high-end hardware runs could not be done.
+
 ## Added: audio system (3D sound, reverb)
 - `src/audio/catalog.js`: 60 named sounds (player, blocks, water, UI, dragons, weather, music). Full list in `assets/sounds/README.txt` (`npm run sounds` regenerates it).
 - Real files in `assets/sounds/` win; otherwise a generated sound plays (43 sounds have one). Fallback chain: exact file, then catalogue fallback (`step_*` to `step`, `break_*` to `block_break`, ...), then generated.

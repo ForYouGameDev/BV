@@ -10,7 +10,7 @@ import { CATALOG, GROUPS } from '../audio/catalog.js';
 const pad = (n) => String(Math.floor(n)).padStart(2, '0');
 const clock = (h) => `${pad(h)}:${pad((h % 1) * 60)}`;
 
-export function createTestPanel({ root, getEnv, getSession, quality, ambience, sound, getStats, actions, getDragons, testSound, getSpace }) {
+export function createTestPanel({ root, getEnv, getSession, quality, ambience, sound, getStats, actions, getDragons, testSound, getSpace, perfTools }) {
   const syncs = [];       // functions that refresh controls from the game state
   let open = false, timer = 0;
 
@@ -173,6 +173,30 @@ export function createTestPanel({ root, getEnv, getSession, quality, ambience, s
   });
 
   // ---- Audio ------------------------------------------------------------------------------
+  section('Performance (developer)', (b) => {
+    const { perf, profiler, adaptive, dashboard, scheduler, getSave } = perfTools;
+    toggle(b, 'Performance overlay', () => perf.values.overlay, (v) => perf.set('overlay', v));
+    toggle(b, 'Frame-time graph', () => perf.values.graph, (v) => perf.set('graph', v));
+    toggle(b, 'Auto optimization', () => perf.values.auto, (v) => perf.set('auto', v));
+    toggle(b, 'Adaptive resolution', () => perf.values.adaptiveRes, (v) => perf.set('adaptiveRes', v));
+    toggle(b, 'Battery saver', () => perf.values.batterySaver, (v) => perf.set('batterySaver', v));
+    toggle(b, 'Greedy meshing', () => getSession()?.streamer.options.greedy ?? true, (v) => getSession()?.streamer.configure({ greedy: v }));
+    toggle(b, 'Hide chunks hidden by fog', () => getSession()?.streamer.options.cullByFog ?? true, (v) => getSession()?.streamer.configure({ cullByFog: v }));
+    slider(b, 'FPS limit', { min: 30, max: 120, step: 15, get: () => perf.values.fpsTarget, set: (v) => perf.set('fpsTarget', v), fmt: (v) => `${Math.round(v)}` });
+    slider(b, 'Dragon draw distance', { min: 64, max: 600, step: 16, get: () => perf.values.entityDistance, set: (v) => perf.set('entityDistance', v), fmt: (v) => `${Math.round(v)} blocks` });
+    slider(b, 'Background simulation', { min: 0, max: 2, step: 1, get: () => perf.values.backgroundSim, set: (v) => perf.set('backgroundSim', v), fmt: (v) => ['Low', 'Normal', 'High'][v] });
+    slider(b, 'Chunk loading budget', { min: 1, max: 12, step: 1, get: () => perf.values.chunkBudget, set: (v) => perf.set('chunkBudget', v), fmt: (v) => `${Math.round(v)} ms/frame` });
+    slider(b, 'Worker count (next world)', { min: 0, max: 4, step: 1, get: () => perf.values.workers, set: (v) => perf.set('workers', v), fmt: (v) => (v ? `${v}` : 'auto') });
+    button(b, 'Restore recommended', () => { perf.restore(); adaptive.reset(); });
+    readout(b, 'Quality level', () => `${adaptive.level} of 6 · pressure ${adaptive.pressure} (inferred)`);
+    readout(b, 'Applied reduction', () => { const m = quality.modifier; return `scale ×${m.scale.toFixed(2)} · view −${m.radius} · particles ×${m.density}`; });
+    readout(b, 'Last changes', () => adaptive.history.map((h) => `L${h.level}`).join(' ') || 'none');
+    readout(b, 'Dragon LOD', () => { const l = perfTools.getDragons()?.lodStats(); return l ? `${l.near} full · ${l.mid} half · ${l.far} slow · ${l.hidden} far (of ${l.total})` : '–'; });
+    readout(b, 'Scheduler', () => scheduler.stats().jobs.map((j) => `${j.name} ${j.runs}`).join(' · '));
+    readout(b, 'Save', () => { const st = getSave()?.stats(); return st ? `${st.enabled ? 'on' : 'OFF'} · ${st.dirty} waiting · ${st.savedChunks} chunks written${st.failed ? ' · FAILING' : ''}` : '–'; });
+    readout(b, 'Frame time', () => { const s = dashboard.last(); return s ? `${s.avgMs.toFixed(1)} ms avg · ${s.low1.toFixed(0)} FPS 1% low` : 'open the overlay'; });
+  });
+
   section('Audio', (b) => {
     slider(b, 'Master', { min: 0, max: 1, step: 0.05, get: () => sound.volume(), set: (v) => sound.setVolume(v) });
     slider(b, 'Music', { min: 0, max: 1, step: 0.05, get: () => ambience.volumes().music, set: (v) => ambience.setVolume('music', v) });

@@ -139,6 +139,9 @@ export function createSound({ storage = null } = {}) {
       load();
       unlockListeners.forEach((fn) => fn());
     },
+    /** Pauses all audio processing (tab hidden, app in background) and starts it again. */
+    suspend() { if (ctx?.state === 'running') ctx.suspend().catch(() => {}); },
+    resume() { if (ctx && ctx.state !== 'running') ctx.resume().then(startLoops).catch(() => {}); },
     onUnlock(fn) { if (started) fn(); else unlockListeners.push(fn); },
     context: () => (ctx ? { ctx, master } : null),
     /** True only for real files you added (not generated sounds). */

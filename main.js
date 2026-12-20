@@ -6,6 +6,16 @@ import { createTouchInput } from './src/mobile/touch.js';
 import { createAtlasCanvas } from './src/blocks/atlas.js';
 import { createVoxels } from './src/world/voxels.js';
 import { createStreamer } from './src/world/streamer.js';
+import { createWorkerPool } from './src/perf/workerpool.js';
+import { handle as handleWorld } from './src/terrain/worker.js';
+import { createFrameLimiter } from './src/perf/framelimiter.js';
+import { createProfiler, percentile } from './src/perf/profiler.js';
+import { createDashboard } from './src/perf/dashboard.js';
+import { createScheduler } from './src/perf/scheduler.js';
+import { createPerfSettings } from './src/perf/settings.js';
+import { createAdaptive, recommendPreset, runBenchmark } from './src/perf/adaptive.js';
+import { createWorldSave, createIndexedDbAdapter } from './src/storage/saves.js';
+import { meshChunk } from './src/world/mesher.js';
 import { createPlayer, look, updatePlayer } from './src/player/player.js';
 import { breakBlock, placeBlock, target } from './src/player/interaction.js';
 import { createHud } from './src/ui/hud.js';
@@ -69,7 +79,8 @@ for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => soun
 document.addEventListener('pointerdown', (e) => {
   if (e.target.closest?.('button') && !e.target.closest('#touch')) sound.play('ui_click');
 }, true);
-const quality = createQuality(storage, matchMedia('(pointer: coarse)').matches);
+const coarse = matchMedia('(pointer: coarse)').matches;
+const quality = createQuality(storage, coarse);
 const ambience = createAmbience(sound, storage);
 const materialOf = (id) => (MATERIALS.includes(BLOCKS[id].sound) ? BLOCKS[id].sound : 'stone');
 /** Block sounds play in 3D at the block, so you hear where it happened. */
@@ -86,7 +97,19 @@ function dragonSound(ev) {
   if (ev.name === 'dragon_screech') rate *= 0.95 + Math.random() * 0.12;
   sound.play3d(name, { x: ev.x, y: ev.y, z: ev.z, volume, rate: ev.name === 'dragon_roar' ? undefined : rate });
 }
-let spaceTimer = 0, swimTimer = 0, lastSpace = null;
+let swimTimer = 0, lastSpace = null;
+/** Works out the room around the player for echo and underwater muffling (4 times a second). */
+function updateSpace() {
+  if (state !== 'playing' || !session?.player) return;
+  const { voxels } = session;
+  const solidAt = (x, y, z) => { const b = BLOCKS[voxels.get(x, y, z)]; return b.solid ? (b.opaque === false ? 2 : 1) : 0; };
+  const space = analyzeSpace(solidAt, camera.position.x, camera.position.y, camera.position.z);
+  sound.setSpace(space); lastSpace = space;
+  const head = BLOCKS[voxels.get(Math.floor(camera.position.x), Math.floor(camera.position.y), Math.floor(camera.position.z))];
+  const under = Boolean(head.liquid);
+  sound.setUnderwater(under);
+  if (under) sound.loop('underwater', 0.5); else sound.stop('underwater');
+}
 const applyScale = () => {
   renderer.setPixelRatio(Math.max(0.5, Math.min(devicePixelRatio, 1.5) * quality.values.scale));
   renderer.setSize(innerWidth, innerHeight, false);
@@ -94,10 +117,50 @@ const applyScale = () => {
 let stride = 0, wasGround = true, inWater = false, env = null, dragons = null, lastPrompt = '';
 
 const hud = createHud({ hotbar: $('hotbar'), toast: $('toast'), debug: $('debug') }, atlasCanvas);
-let session = null;    // { voxels, worker, streamer, player, seed }
+let session = null;    // { voxels, pool, streamer, player, seed }
 let state = 'menu';    // menu | loading | playing | paused
 let radius = quality.values.radius;
 let breakWait = 0, placeWait = 0;
+
+// ---- performance: settings, profiler, scheduler, adaptive quality, developer overlay
+const perf = createPerfSettings(storage);
+const profiler = createProfiler();
+const scheduler = createScheduler();
+const adaptive = createAdaptive({ perf, quality });
+const limiter = createFrameLimiter();
+let playingSince = 0, contextLost = false, editStamp = 0;
+const gpuName = (() => {
+  let name = null;
+  return () => {
+    if (name) return name;
+    try { const gl = renderer.getContext(); const ext = gl.getExtension('WEBGL_debug_renderer_info'); name = `${gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)} · WebGL${renderer.capabilities.isWebGL2 ? 2 : 1}`; } catch { name = 'unknown'; }
+    return name;
+  };
+})();
+const sumNumbers = (o) => (typeof o === 'number' ? o : o && typeof o === 'object' ? Object.values(o).reduce((a, v) => a + sumNumbers(v), 0) : 0);
+const dashboard = createDashboard({
+  root: $('perf'), profiler,
+  collect: () => ({
+    info: renderer.info,
+    extra: {
+      fpsTarget: perf.effectiveFps, streamer: session?.streamer.stats() ?? {}, entities: dragons?.lodStats().total ?? 0,
+      particles: Math.round(sumNumbers(env?.stats())), textureBytes: atlasCanvas.width * atlasCanvas.height * 4, geometryBytes: session?.streamer.geometryBytes() ?? 0,
+    },
+    shown: { fpsCap: perf.effectiveFps, level: adaptive.level, pressure: adaptive.pressure, scale: quality.values.scale.toFixed(2), radius: quality.values.radius, gpu: gpuName() },
+  }),
+});
+function applyPerf() {
+  const v = perf.values;
+  dashboard.setVisible(v.overlay); dashboard.setGraph(v.graph);
+  scheduler.setBackgroundQuality(v.backgroundSim);
+  session?.streamer.setBudget(v.chunkBudget);
+  dragons?.setViewDistance(v.entityDistance);
+  $('p-auto').checked = v.auto; $('p-res').checked = v.adaptiveRes; $('p-battery').checked = v.batterySaver;
+  $('p-fps').value = String(v.fpsTarget); $('p-entity').value = v.entityDistance; $('p-entity-value').textContent = `${v.entityDistance} blocks`;
+  $('p-bg').value = String(v.backgroundSim);
+  $('p-note').textContent = v.batterySaver ? 'Battery saver: 30 FPS cap, lower resolution, shorter view, fewer particles.' : v.auto ? 'Quality is lowered automatically if the game runs slowly, and restored when it is smooth again. Your own settings are not changed.' : 'Automatic quality is off.';
+}
+perf.onChange(applyPerf);
 
 function setState(next) {
   state = next;
@@ -170,6 +233,7 @@ const panel = createTestPanel({
   actions: { setFly, groundPlayer },
   getDragons: () => dragons,
   getSpace: () => lastSpace,
+  perfTools: { perf, profiler, adaptive, scheduler, dashboard, applyPerf, getSave: () => session?.save, getDragons: () => dragons },
   testSound: (name) => {
     const p = session?.player; if (!p) return sound.play(name);
     const def = CATALOG[name];
@@ -192,10 +256,12 @@ function applyRadius(value) {
 function quit() {
   dragons?.dispose(); dragons = null; env?.dispose(); env = null;
   panel?.close();
-  session?.worker.terminate();
+  session?.save.close();
+  session?.pool.terminate();
   session?.streamer.destroy();
   session = null;
   outline.visible = false;
+  adaptive.reset();
   setState('menu');
 }
 
@@ -211,23 +277,63 @@ function start() {
   setState('loading');
 
   const voxels = createVoxels();
-  const worker = new Worker(new URL('./src/terrain/worker.js', import.meta.url), { type: 'module' });
-  const streamer = createStreamer({ scene, voxels, worker, atlas });
+  const init = { type: 'init', seed };
+  let inlineReady = false;
+  const pool = createWorkerPool({
+    size: perf.values.workers || Math.max(1, Math.min(coarse ? 2 : 3, (navigator.hardwareConcurrency ?? 4) - 1)),
+    make: () => new Worker(new URL('./src/terrain/worker.js', import.meta.url), { type: 'module' }),
+    init,
+    // Used only when workers are unavailable or keep crashing: the same code on the main thread.
+    inline: (msg) => { if (!inlineReady && msg.type !== 'init') { handleWorld(init); } inlineReady = true; return handleWorld(msg)[0]; },
+    onInit: (msg) => {
+      if (!session || session.pool !== pool) return;
+      session.player = createPlayer(msg.spawn);
+      const saved = session.save.meta;
+      const pose = saved?.player;
+      if (pose && [pose.x, pose.y, pose.z, pose.yaw, pose.pitch].every(Number.isFinite) && pose.y > 0 && pose.y < 400) {
+        Object.assign(session.player.pos, { x: pose.x, y: pose.y, z: pose.z });
+        session.player.yaw = pose.yaw; session.player.pitch = pose.pitch;
+      }
+      dragons = createDragons({ scene, camera, voxels });
+      dragons.setViewDistance(perf.values.entityDistance);
+      env = createEnvironment({ scene, camera, renderer, streamer, sound, ambience, seed, quality, heightAt });
+      if (saved?.env) { try { env.restore(saved.env); } catch { /* old or damaged clock data: start fresh */ } }
+    },
+  });
+  const streamer = createStreamer({ scene, voxels, pool, atlas });
+  streamer.setBudget(perf.values.chunkBudget);
   const generator = createGenerator(seed);
   const heightAt = (x, z) => generator.heightAt(x, z);
-  session = { voxels, worker, streamer, player: null, seed, heightAt };
-  applyRadius(radius);
 
-  worker.onerror = () => fail('Terrain worker failed to start. Please update your browser or Android System WebView.');
-  worker.onmessage = ({ data: msg }) => {
-    if (msg.type === 'ready') {
-      session.player = createPlayer(msg.spawn);
-      dragons = createDragons({ scene, camera, voxels });
-      env = createEnvironment({ scene, camera, renderer, streamer, sound, ambience, seed, quality, heightAt });
+  // First launch only: time this device and pick a starting profile. Players who already chose
+  // their own graphics settings are never changed.
+  if (!perf.values.firstRunDone) {
+    const hadChoice = storage.get('blockverse.quality', null) !== null;
+    if (!hadChoice) {
+      const cpuMs = runBenchmark({ generator, meshChunk });
+      const rec = recommendPreset({ cpuMs, cores: navigator.hardwareConcurrency ?? 4, memoryGB: navigator.deviceMemory ?? 4, coarse, pixels: innerWidth * innerHeight * devicePixelRatio ** 2 });
+      storage.set('blockverse.recommended', rec);
+      quality.preset('AUTO', rec); perf.set('auto', true);
+      hud.message(`Auto graphics: ${rec} (benchmark ${cpuMs.toFixed(0)} ms)`, 3000);
     }
-    else streamer.receive(msg);
-  };
-  worker.postMessage({ type: 'init', seed });
+    perf.set('firstRunDone', true);
+  }
+
+  const save = createWorldSave({
+    world: seed, voxels,
+    getMeta: () => {
+      const p = session?.player;
+      return { player: p ? { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: p.pitch } : null, env: env ? env.serialize() : null };
+    },
+    onStatus: (st) => hud.message(st.ok ? 'Saved again' : st.message),
+  });
+  voxels.onEdit(() => { editStamp++; });
+  session = { voxels, pool, streamer, player: null, seed, heightAt, save };
+  applyRadius(radius);
+  // Saved block changes must be known before any chunk is built, so read the save first.
+  save.load()
+    .catch(() => hud.message('Saved changes could not be read: saving is off for this session'))
+    .finally(() => { if (session?.pool === pool && !pool.start()) console.warn('Web Workers unavailable: world runs on the main thread.'); });
 }
 
 /** Runs an action once on press, then repeats while held. */
@@ -247,19 +353,42 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
+const eyeView = (p) => {
+  const c = Math.cos(p.pitch);
+  return { x: camera.position.x, y: camera.position.y, z: camera.position.z, fx: -Math.sin(p.yaw) * c, fy: Math.sin(p.pitch), fz: -Math.cos(p.yaw) * c };
+};
 let last = performance.now(), frames = 0, fpsTime = 0, fps = 0;
+/** Raycast for the block outline only when the view or the world changed (not every frame). */
+const aimCache = { x: NaN, y: NaN, z: NaN, yaw: NaN, pitch: NaN, stamp: -1, chunks: -1, hit: null };
+function aimedBlock(player, voxels) {
+  const c = aimCache, chunks = voxels.chunks.size;
+  if (c.x === player.pos.x && c.y === player.pos.y && c.z === player.pos.z && c.yaw === player.yaw && c.pitch === player.pitch && c.stamp === editStamp && c.chunks === chunks) return c.hit;
+  c.x = player.pos.x; c.y = player.pos.y; c.z = player.pos.z; c.yaw = player.yaw; c.pitch = player.pitch; c.stamp = editStamp; c.chunks = chunks;
+  return (c.hit = target(player, voxels));
+}
+
 renderer.setAnimationLoop((now) => {
+  // Frame limiter (FPS target / battery saver): skip animation frames that arrive too early.
+  // The due time advances by whole frame gaps, so 45 FPS on a 60 Hz screen averages 45.
+  if (!limiter.shouldRender(now, perf.effectiveFps)) return;
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
   // Nothing moves behind the menu or pause screen, so skip the work.
-  if (!session?.player || !env || state === 'paused') return;
+  if (!session?.player || !env || state === 'paused' || contextLost) return;
   const { player, voxels, streamer } = session;
+  profiler.frameStart(now);
+  scheduler.tick(dt);
+  adaptive.update(dt);
 
-  streamer.update(player.pos.x, player.pos.z);
+  profiler.begin('streamer');
+  streamer.update(player.pos.x, player.pos.z, dt, -Math.sin(player.yaw), -Math.cos(player.yaw), scene.fog.far, eyeView(player));
+  profiler.end('streamer');
   if (!dragons.mounted) camera.position.set(player.pos.x, player.pos.y + player.eye, player.pos.z);
+  profiler.begin('env');
   player.drift = env.update(dt, player, voxels);
+  profiler.end('env');
   dragons.setTint(...env.tint);
-  if (state === 'loading' && streamer.stats().meshes >= 9) setState('playing');
+  if (state === 'loading' && streamer.stats().meshes >= 9) { setState('playing'); profiler.reset(); playingSince = now; }
 
   if (state === 'playing') {
     const a = desktop.state(), b = touch.state();
@@ -273,7 +402,9 @@ renderer.setAnimationLoop((now) => {
       crouch: a.crouch || b.crouch,
     };
     if (!dragons.mounted) updatePlayer(player, controls, voxels, dt);
+    profiler.begin('update');
     dragons.update(dt, player, controls);
+    profiler.end('update');
     if (wasGround && player.vel.y > 5) sound.play('jump', 0.8);
     if (!wasGround && player.onGround && fallSpeed < -9) sound.play(fallSpeed < -18 ? 'land_hard' : 'land', Math.min(1, -fallSpeed / 25));
     wasGround = player.onGround;
@@ -310,17 +441,6 @@ renderer.setAnimationLoop((now) => {
   sound.setListener(camera);
   for (const ev of dragons.drainEvents()) if (state === 'playing') dragonSound(ev);
   if (state === 'playing') {
-    spaceTimer -= dt;
-    if (spaceTimer <= 0) {
-      spaceTimer = 0.25;
-      const solidAt = (x, y, z) => { const b = BLOCKS[voxels.get(x, y, z)]; return b.solid ? (b.opaque === false ? 2 : 1) : 0; };
-      const space = analyzeSpace(solidAt, camera.position.x, camera.position.y, camera.position.z);
-      sound.setSpace(space); lastSpace = space;
-      const head = BLOCKS[voxels.get(Math.floor(camera.position.x), Math.floor(camera.position.y), Math.floor(camera.position.z))];
-      const under = Boolean(head.liquid);
-      sound.setUnderwater(under);
-      if (under) sound.loop('underwater', 0.5); else sound.stop('underwater');
-    }
     const ride = dragons.mounted, airborne = ride ? ride.mode === 'air' : player.flying;
     if (airborne) {
       const v = ride ? ride.speed : Math.hypot(player.vel.x, player.vel.y, player.vel.z);
@@ -335,10 +455,14 @@ renderer.setAnimationLoop((now) => {
     $('b-interact').style.display = prompt ? 'block' : 'none';
     $('b-interact').textContent = dragons.mounted ? 'Dismount' : /tame/.test(prompt) ? 'Feed' : /ride/.test(prompt) ? 'Ride' : 'Dragon';
   }
-  const hit = dragons.mounted ? null : target(player, voxels);
+  const hit = dragons.mounted ? null : aimedBlock(player, voxels);
   outline.visible = Boolean(hit);
   if (hit) outline.position.set(...hit.block);
+  profiler.begin('render');
   renderer.render(scene, camera);
+  profiler.end('render');
+  profiler.frameEnd();
+  dashboard.update(dt);
 
   frames++;
   fpsTime += dt;
@@ -376,11 +500,67 @@ $('resume').addEventListener('click', () => {
 $('quit').addEventListener('click', quit);
 $('pause').addEventListener('click', actions.pause);
 $('test-btn').addEventListener('click', togglePanel);
-$('graphics').addEventListener('change', (e) => quality.preset(e.target.value));
+$('graphics').addEventListener('change', (e) => {
+  if (e.target.value === 'AUTO') { quality.preset('AUTO', storage.get('blockverse.recommended', coarse ? 'LOW' : 'MEDIUM')); perf.set('auto', true); } // the player turned adaptive optimisation on
+  else quality.preset(e.target.value);
+});
 quality.onChange((v) => { $('graphics').value = v.preset; });
 $('graphics').value = quality.values.preset;
 $('radius').addEventListener('input', (e) => applyRadius(Number(e.target.value)));
-document.addEventListener('visibilitychange', () => { if (document.hidden) actions.pause(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    actions.pause();
+    session?.save.touch(); session?.save.flush();   // never lose progress if the app is killed in the background
+    scheduler.setActive(false); sound.suspend();
+  } else {
+    scheduler.setActive(true); sound.resume(); profiler.reset(); limiter.reset(); last = performance.now();
+  }
+});
+addEventListener('pagehide', () => { session?.save.touch(); session?.save.flush(); });
+addEventListener('orientationchange', () => setTimeout(resize, 250));
+
+// Graphics context lost (Android can do this under memory pressure): stop drawing, then recover.
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); contextLost = true; hud.message('Graphics paused…'); });
+canvas.addEventListener('webglcontextrestored', () => {
+  atlas.needsUpdate = true;
+  session?.streamer.rebuildAll();
+  contextLost = false; profiler.reset(); limiter.reset(); last = performance.now();
+  hud.message('Graphics restored');
+});
+
+// ---- performance controls in the pause menu
+$('p-auto').addEventListener('change', (e) => perf.set('auto', e.target.checked));
+$('p-res').addEventListener('change', (e) => perf.set('adaptiveRes', e.target.checked));
+$('p-battery').addEventListener('change', (e) => perf.set('batterySaver', e.target.checked));
+$('p-fps').addEventListener('change', (e) => perf.set('fpsTarget', Number(e.target.value)));
+$('p-entity').addEventListener('input', (e) => perf.set('entityDistance', Number(e.target.value)));
+$('p-bg').addEventListener('change', (e) => perf.set('backgroundSim', Number(e.target.value)));
+$('p-restore').addEventListener('click', () => {
+  perf.restore(); adaptive.reset();
+  quality.preset('AUTO', storage.get('blockverse.recommended', coarse ? 'LOW' : 'MEDIUM'));
+  hud.message('Recommended settings restored');
+});
+$('erase').addEventListener('click', async () => {
+  const seed = $('seed').value.trim();
+  if (!seed) { $('error').textContent = 'Type the world seed whose saved changes you want to erase.'; return; }
+  if (!confirm(`Erase all saved changes and the saved position for seed "${seed}"? This cannot be undone.`)) return;
+  try { await createIndexedDbAdapter().erase(seed); $('error').textContent = 'Saved changes erased.'; } catch { $('error').textContent = 'Could not erase the save.'; }
+});
+
+// ---- background jobs at their own rates
+scheduler.every(0.25, updateSpace, { name: 'space' });
+scheduler.every(1, () => {
+  // Adaptive quality: judge the last ~2 seconds of frames, but not while loading or just after a pause.
+  if (state !== 'playing' || contextLost || performance.now() - playingSince < 5000) return;
+  const series = profiler.series();
+  const recent = series.subarray(Math.max(0, series.length - 120));
+  if (recent.length < 30) return;
+  let sum = 0; for (const v of recent) sum += v;
+  adaptive.evaluate(sum / recent.length, percentile(recent, 0.95));
+}, { name: 'adaptive' });
+scheduler.every(30, () => session?.save.touch(), { name: 'save-meta', background: true });
+scheduler.every(60, () => { navigator.getBattery?.().then((b) => adaptive.setBattery({ level: b.level, charging: b.charging })).catch(() => {}); }, { name: 'battery', background: true });
+applyPerf();
 
 // Android hardware back button (provided by @capacitor/app inside the APK).
 globalThis.Capacitor?.Plugins?.App?.addListener('backButton', () => {
@@ -395,5 +575,5 @@ $('intro').addEventListener('click', () => $('intro').remove());
 
 // Read-only hook for the automated browser test (tests/smoke.mjs).
 if (new URLSearchParams(location.search).has('test')) {
-  globalThis.__blockverse = () => ({ state, session, sound, env, dragons, ambience, space: () => lastSpace, quality, panel, renderer, scene, camera, block: hud.current() });
+  globalThis.__blockverse = () => ({ state, session, sound, env, dragons, ambience, space: () => lastSpace, quality, panel, renderer, scene, camera, block: hud.current(), perf, profiler, adaptive, scheduler, dashboard, contextLost: () => contextLost });
 }

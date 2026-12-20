@@ -7,10 +7,11 @@
   "description": "BLOCKVERSE, an original 3D voxel sandbox game for web and Android",
   "scripts": {
     "test": "node scripts/check-files.mjs && node --test tests/*.test.mjs",
-    "test:browser": "node scripts/check-files.mjs && node tests/smoke.mjs && node tests/environment.mjs && node tests/dragons.mjs && node tests/audio.mjs",
+    "test:browser": "node scripts/check-files.mjs && node tests/smoke.mjs && node tests/environment.mjs && node tests/dragons.mjs && node tests/audio.mjs && node tests/perf.mjs",
     "sounds": "node scripts/sound-list.mjs",
     "build": "node scripts/build.mjs",
-    "serve": "node scripts/build.mjs && node scripts/serve.mjs"
+    "serve": "node scripts/build.mjs && node scripts/serve.mjs",
+    "bench": "node scripts/bench.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
@@ -22,5 +23,7 @@
     "@capacitor/cli": "^8.0.0",
     "playwright": "^1.55.0"
   },
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  }
 }

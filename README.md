@@ -80,3 +80,9 @@ npx playwright install chromium && npm run test:browser
 
 ## Sounds (3D + echo)
 Put your files in `assets/sounds/` (`.ogg`, `.mp3` or `.wav`). Names and fallbacks are in `assets/sounds/README.txt`; `npm run sounds` regenerates it. Variants: `name_1.ogg`, `name_2.ogg`. Use mono, dry files for 3D sounds; the game adds echo itself. Press T in game, section "Sound effects", to test each sound (a dot marks loaded files).
+
+## Performance
+- Settings: pause menu > Performance (auto optimization, adaptive resolution, battery saver, FPS target, entity distance, background sim). Manual quality choices are never overwritten by AUTO.
+- Overlay/graph: T panel > Performance (developer).
+- Saves: world edits and player position are stored in IndexedDB; the pause menu has an erase-save button.
+- `npm run bench` – CPU mesh benchmark. See `docs/PERFORMANCE.md` for measured numbers and limitations.

@@ -1,4 +1,5 @@
 /** Dragon manager: owns models, runs the simulation, handles taming, mounting and the riding camera. */
+import { lodEvery, isDrawn } from './lod.js';
 import * as THREE from 'three';
 import { BLOCKS } from '../blocks/registry.js';
 import { HEIGHT } from '../core/config.js';
@@ -12,6 +13,8 @@ const TAU = Math.PI * 2;
 export function createDragons({ scene, camera, voxels, rng = Math.random }) {
   const list = [];
   let clock = 0, mounted = null, camState = null, baseFov = camera.fov;
+  let entityDistance = 300, frameNo = 0;
+  const lod = { near: 0, mid: 0, far: 0, hidden: 0 };
   const tint = [1, 1, 1];
   const events = [];     // sound and effect events, drained by the game each frame
   const emit = (name, d, extra = {}) => events.push({ name, type: d.type, x: d.x, y: d.y + 0.6 * d.def.scale, z: d.z, scale: d.def.scale, speed: d.speed, ...extra });
@@ -135,17 +138,35 @@ export function createDragons({ scene, camera, voxels, rng = Math.random }) {
     /** Tames the nearest wild dragon immediately (test panel). */
     tameNearest(player) { const d = api.nearest(player, 40); if (!d) return null; if (!d.tamed) { emit('dragon_tamed', d); emit('dragon_roar', d); } d.tamed = true; d.tameProgress = 1; d.model.setSaddle(true); return d; },
 
+    /** Dragons farther than this many blocks are not drawn and update less often. */
+    setViewDistance(m) { entityDistance = Math.max(64, m); },
+    lodStats: () => ({ ...lod, total: list.length }),
+
     update(dt, player, input, extra = {}) {
       clock += dt;
       const pl = { x: player.pos.x, y: player.pos.y, z: player.pos.z };
       const look = { yaw: player.yaw, pitch: player.pitch };
+      // Level of detail: dragons near the player (or the one being ridden) update every frame;
+      // farther ones update every 2nd / 5th / 10th frame with the accumulated time, so they keep
+      // moving at the right speed. Beyond entityDistance they are not drawn at all.
+      lod.near = lod.mid = lod.far = lod.hidden = 0;
+      frameNo++;
       for (const d of list) {
-        decayTaming(d, dt, clock);
-        d.t += dt;
-        if (d.anim.jaw > 0) d.anim.jaw = Math.max(0, d.anim.jaw - dt * 1.5);
-        stepDragon(d, dt, { world, rng, player: pl, input: d === mounted ? input : null, look });
-        track(d, Math.hypot(d.x - pl.x, d.z - pl.z));
-        place(d);
+        const dist = Math.hypot(d.x - pl.x, d.z - pl.z);
+        const important = d === mounted || (d.tamed && dist < 120);
+        const every = lodEvery(dist, { important, entityDistance });
+        d.lodAcc = (d.lodAcc ?? 0) + dt;
+        const visible = isDrawn(dist, important, entityDistance);
+        if (d.model.group.visible !== visible) d.model.group.visible = visible;
+        if (every > 1 && (frameNo + d.id) % every !== 0) { (every === 2 ? lod.mid++ : every === 5 ? lod.far++ : lod.hidden++); continue; }
+        const step = Math.min(0.25, d.lodAcc); d.lodAcc = 0;
+        if (every === 1) lod.near++;
+        decayTaming(d, step, clock);
+        d.t += step;
+        if (d.anim.jaw > 0) d.anim.jaw = Math.max(0, d.anim.jaw - step * 1.5);
+        stepDragon(d, step, { world, rng, player: pl, input: d === mounted ? input : null, look });
+        track(d, dist);
+        if (visible) place(d);
       }
       if (mounted) {
         const d = mounted, g = d.model.group;
