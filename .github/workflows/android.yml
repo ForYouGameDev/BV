@@ -28,7 +28,13 @@ jobs:
       - run: npx cap add android
       - run: node scripts/patch-android.mjs
       - run: npx cap sync android
-      - run: ./gradlew assembleDebug bundleRelease --no-daemon
+      # Maven Central sometimes answers 429 (rate limit) from shared CI runners: retry a few times.
+      - run: |
+          for i in 1 2 3 4; do
+            ./gradlew assembleDebug bundleRelease --no-daemon && exit 0
+            echo "Gradle attempt $i failed, waiting before retry"; sleep $((i * 45))
+          done
+          exit 1
         working-directory: android
       - uses: actions/upload-artifact@v7
         with:
