@@ -17,6 +17,8 @@ import { createAmbience } from './src/audio/ambience.js';
 import { createEnvironment } from './src/environment/environment.js';
 import { createTestPanel } from './src/ui/testpanel.js';
 import { createDragons } from './src/dragons/dragons.js';
+import { MATERIALS, CATALOG } from './src/audio/catalog.js';
+import { analyzeSpace } from './src/audio/space.js';
 
 const $ = (id) => document.getElementById(id);
 const SKY = 0x8ec9f0;
@@ -62,13 +64,29 @@ function createOutline() {
 }
 const outline = createOutline();
 
-const sound = createSound();
+const sound = createSound({ storage });
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => sound.unlock(), true);
 document.addEventListener('pointerdown', (e) => {
   if (e.target.closest?.('button') && !e.target.closest('#touch')) sound.play('ui_click');
 }, true);
 const quality = createQuality(storage, matchMedia('(pointer: coarse)').matches);
 const ambience = createAmbience(sound, storage);
+const materialOf = (id) => (MATERIALS.includes(BLOCKS[id].sound) ? BLOCKS[id].sound : 'stone');
+/** Block sounds play in 3D at the block, so you hear where it happened. */
+function blockSound(kind, id, [x, y, z]) {
+  if (BLOCKS[id].liquid) { sound.play3d('splash', { x: x + 0.5, y: y + 0.5, z: z + 0.5, volume: 0.6 }); return; }
+  sound.play3d(`${kind}_${materialOf(id)}`, { x: x + 0.5, y: y + 0.5, z: z + 0.5 });
+}
+function dragonSound(ev) {
+  const pitch = 1 / Math.pow(ev.scale, 0.55);
+  const name = ev.name === 'dragon_roar' ? `dragon_roar_${ev.type}` : ev.name;
+  let volume = 0.4 + 0.6 * Math.min(1.4, ev.scale);
+  let rate = pitch;
+  if (ev.name === 'dragon_wing_flap') { volume *= 0.5 + 0.5 * (ev.amp ?? 1); rate *= 0.9 + 0.2 * Math.min(1, ev.speed / 30); }
+  if (ev.name === 'dragon_screech') rate *= 0.95 + Math.random() * 0.12;
+  sound.play3d(name, { x: ev.x, y: ev.y, z: ev.z, volume, rate: ev.name === 'dragon_roar' ? undefined : rate });
+}
+let spaceTimer = 0, swimTimer = 0, lastSpace = null;
 const applyScale = () => {
   renderer.setPixelRatio(Math.max(0.5, Math.min(devicePixelRatio, 1.5) * quality.values.scale));
   renderer.setSize(innerWidth, innerHeight, false);
@@ -84,7 +102,10 @@ let breakWait = 0, placeWait = 0;
 function setState(next) {
   state = next;
   document.body.dataset.state = next;
+  if (next === 'paused') sound.play('pause');
+  else if (state === 'paused' && next === 'playing') sound.play('resume');
   if (next === 'menu') sound.loop('music_menu', 0.5); else sound.stop('music_menu');
+  if (next !== 'playing') { sound.stop('flight_wind'); sound.stop('underwater'); sound.setUnderwater(false); }
   ambience.setMusicMode(next === 'menu' ? 'menu' : 'game');
   if (next !== 'playing' && inWater) { sound.stop('water'); inWater = false; }
   if (next !== 'playing') {
@@ -98,8 +119,8 @@ function setState(next) {
 const actions = {
   playing: () => state === 'playing',
   look: (dx, dy) => { if (state === 'playing') look(session.player, dx, dy); },
-  select: (i) => hud.select(i),
-  cycle: (s) => hud.cycle(s),
+  select: (i) => { hud.select(i); if (state === 'playing') sound.play('hotbar_select'); },
+  cycle: (s) => { hud.cycle(s); if (state === 'playing') sound.play('hotbar_select'); },
   pick: () => {
     const hit = target(session.player, session.voxels);
     if (hit) hud.pick(hit.id);
@@ -127,6 +148,7 @@ function setFly(on) {
   session.player.flying = on;
   if (on) session.player.vel.y = 0;
   hud.message(on ? 'Flying on' : 'Flying off');
+  sound.play(on ? 'fly_on' : 'fly_off');
 }
 function groundPlayer() {
   const p = session?.player; if (!p) return;
@@ -136,6 +158,7 @@ function groundPlayer() {
 }
 function togglePanel() {
   panel.toggle();
+  sound.play(panel.isOpen() ? 'ui_open' : 'ui_close');
   if (panel.isOpen() && document.pointerLockElement) document.exitPointerLock();
   else if (!panel.isOpen() && state === 'playing' && matchMedia('(pointer: fine)').matches) canvas.requestPointerLock?.();
 }
@@ -146,6 +169,14 @@ const panel = createTestPanel({
   getStats: () => ({ fps, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, chunks: session?.streamer.stats().meshes ?? 0 }),
   actions: { setFly, groundPlayer },
   getDragons: () => dragons,
+  getSpace: () => lastSpace,
+  testSound: (name) => {
+    const p = session?.player; if (!p) return sound.play(name);
+    const def = CATALOG[name];
+    if (def?.spatial) sound.play3d(name, { x: p.pos.x - Math.sin(p.yaw) * 7, y: p.pos.y + 1.2, z: p.pos.z - Math.cos(p.yaw) * 7, volume: 1 });
+    else if (def?.loop) { if (sound.isLooping(name)) sound.stop(name); else { sound.loop(name, def.vol); setTimeout(() => sound.stop(name), 3500); } }
+    else sound.play(name);
+  },
 });
 quality.onChange(() => { applyScale(); applyRadius(quality.values.radius); });
 
@@ -200,11 +231,11 @@ function start() {
 }
 
 /** Runs an action once on press, then repeats while held. */
-function repeat(isHeld, wait, dt, fn, sfx) {
+function repeat(isHeld, wait, dt, fn, onDone) {
   if (!isHeld) return 0;
   if (wait > dt) return wait - dt;
   const keys = fn();
-  if (keys) { session.streamer.markDirty(keys); sound.play(sfx); }
+  if (keys) { session.streamer.markDirty(keys); onDone(); }
   return REPEAT_SECONDS;
 }
 
@@ -244,14 +275,16 @@ renderer.setAnimationLoop((now) => {
     if (!dragons.mounted) updatePlayer(player, controls, voxels, dt);
     dragons.update(dt, player, controls);
     if (wasGround && player.vel.y > 5) sound.play('jump', 0.8);
-    if (!wasGround && player.onGround && fallSpeed < -9) sound.play('land', Math.min(1, -fallSpeed / 25));
+    if (!wasGround && player.onGround && fallSpeed < -9) sound.play(fallSpeed < -18 ? 'land_hard' : 'land', Math.min(1, -fallSpeed / 25));
     wasGround = player.onGround;
     const inLiquid = BLOCKS[voxels.get(Math.floor(player.pos.x), Math.floor(player.pos.y + 0.4), Math.floor(player.pos.z))].liquid;
     if (inLiquid !== inWater) {
       inWater = inLiquid;
       if (inWater) { sound.play('splash'); sound.loop('water', 0.5); } else sound.stop('water');
     }
-    if (player.onGround && !player.crouching) {
+    swimTimer -= dt;
+    if (inWater && swimTimer <= 0 && Math.hypot(player.vel.x, player.vel.z) > 1) { sound.play('swim'); swimTimer = 0.85; }
+    if (!dragons.mounted && player.onGround && !player.crouching) {
       stride += Math.hypot(player.vel.x, player.vel.z) * dt;
       if (stride > 2.2) {
         stride = 0;
@@ -259,13 +292,42 @@ renderer.setAnimationLoop((now) => {
         if (under.solid) sound.play(`step_${under.sound}`, 0.7);
       }
     }
-    if (!dragons.mounted) breakWait = repeat(desktop.held.break || touch.held.break, breakWait, dt, () => breakBlock(player, voxels), 'block_break');
-    if (!dragons.mounted) placeWait = repeat(desktop.held.place || touch.held.place, placeWait, dt, () => placeBlock(player, voxels, hud.current()), 'block_place');
+    if (!dragons.mounted) {
+      let hit = null;
+      breakWait = repeat(desktop.held.break || touch.held.break, breakWait, dt, () => { hit = target(player, voxels); return breakBlock(player, voxels); }, () => hit && blockSound('break', hit.id, hit.block));
+    }
+    if (!dragons.mounted) {
+      let spot = null;
+      placeWait = repeat(desktop.held.place || touch.held.place, placeWait, dt, () => { const h = target(player, voxels); spot = h && h.block.map((c, i) => c + h.normal[i]); return placeBlock(player, voxels, hud.current()); }, () => spot && blockSound('place', hud.current(), spot));
+    }
   }
 
   if (!dragons.rideCamera(dt, player)) {
     camera.position.set(player.pos.x, player.pos.y + player.eye, player.pos.z);
     camera.rotation.set(player.pitch, player.yaw, 0);
+  }
+  camera.updateMatrixWorld();
+  sound.setListener(camera);
+  for (const ev of dragons.drainEvents()) if (state === 'playing') dragonSound(ev);
+  if (state === 'playing') {
+    spaceTimer -= dt;
+    if (spaceTimer <= 0) {
+      spaceTimer = 0.25;
+      const solidAt = (x, y, z) => { const b = BLOCKS[voxels.get(x, y, z)]; return b.solid ? (b.opaque === false ? 2 : 1) : 0; };
+      const space = analyzeSpace(solidAt, camera.position.x, camera.position.y, camera.position.z);
+      sound.setSpace(space); lastSpace = space;
+      const head = BLOCKS[voxels.get(Math.floor(camera.position.x), Math.floor(camera.position.y), Math.floor(camera.position.z))];
+      const under = Boolean(head.liquid);
+      sound.setUnderwater(under);
+      if (under) sound.loop('underwater', 0.5); else sound.stop('underwater');
+    }
+    const ride = dragons.mounted, airborne = ride ? ride.mode === 'air' : player.flying;
+    if (airborne) {
+      const v = ride ? ride.speed : Math.hypot(player.vel.x, player.vel.y, player.vel.z);
+      const k = Math.min(1.2, v / 28);
+      sound.loop('flight_wind', 0, 1);
+      sound.setLoopVolume('flight_wind', 0.65 * k * k, 0.8 + 0.5 * k);
+    } else sound.stop('flight_wind');
   }
   const prompt = state === 'playing' ? dragons.prompt(player) : '';
   if (prompt !== lastPrompt) {
@@ -333,5 +395,5 @@ $('intro').addEventListener('click', () => $('intro').remove());
 
 // Read-only hook for the automated browser test (tests/smoke.mjs).
 if (new URLSearchParams(location.search).has('test')) {
-  globalThis.__blockverse = () => ({ state, session, sound, env, dragons, ambience, quality, panel, renderer, scene, camera, block: hud.current() });
+  globalThis.__blockverse = () => ({ state, session, sound, env, dragons, ambience, space: () => lastSpace, quality, panel, renderer, scene, camera, block: hud.current() });
 }

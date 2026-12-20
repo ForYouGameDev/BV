@@ -77,3 +77,6 @@ npx playwright install chromium && npm run test:browser
 ## Dragons (new)
 - Open the test panel (T), section **Dragons**, spawn one. Walk close, press **E** three times to tame, **E** again to ride.
 - Riding: mouse look steers, **W** throttle, **Shift** boost, **Space** climb, **C** dive. Slow down near the ground to land, **E** to dismount. On a phone: the Ride/Feed button appears near a dragon; Jump = climb, Crouch = dive.
+
+## Sounds (3D + echo)
+Put your files in `assets/sounds/` (`.ogg`, `.mp3` or `.wav`). Names and fallbacks are in `assets/sounds/README.txt`; `npm run sounds` regenerates it. Variants: `name_1.ogg`, `name_2.ogg`. Use mono, dry files for 3D sounds; the game adds echo itself. Press T in game, section "Sound effects", to test each sound (a dot marks loaded files).

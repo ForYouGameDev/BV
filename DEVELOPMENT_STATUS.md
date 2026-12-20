@@ -58,6 +58,16 @@ Tested = 10 unit tests (flight, AI, taming, save/restore) + browser test with re
 | Test panel Dragons section (spawn each type, tamed/flying, tame, ride, remove, live readouts) | yes | spawn and ride tested |
 | Saving dragons | partial | serialize/restore written and unit tested; **not connected: no save system yet** |
 
+## Added: audio system (3D sound, reverb)
+- `src/audio/catalog.js`: 60 named sounds (player, blocks, water, UI, dragons, weather, music). Full list in `assets/sounds/README.txt` (`npm run sounds` regenerates it).
+- Real files in `assets/sounds/` win; otherwise a generated sound plays (43 sounds have one). Fallback chain: exact file, then catalogue fallback (`step_*` to `step`, `break_*` to `block_break`, ...), then generated.
+- 3D: HRTF panner, distance falloff, air-absorption lowpass, culling beyond hearing range, 28 voice cap.
+- Reverb: open / room / cave zones found by ray-casting around the player, crossfaded. Underwater muffle.
+- Wired: footsteps by material, jump, land, hard land, swim, break/place at the block, splash, UI, pause, fly, flight wind, dragon wing flaps, steps, roar per type, taming, mount.
+- Tested: 41 unit tests, browser test `tests/audio.mjs` (listener geometry, panner position, near louder than far, culling, zone detection, 3D dragon events, real mouse break/place).
+- NOT tested: how it sounds by ear, left/right loudness, phones. Generated sounds are basic; real recordings recommended.
+- Not done: occlusion by walls, Doppler, 3D weather/tornado ambience, `hurt/eat/craft/furnace/dragon_breath` (no game feature yet).
+
 ## Fix: fog and sky colour
 Fog now uses the exact sky horizon colour, thick fog climbs into the sky, and haze turns warm toward the sun. Checked in screenshots (fog, mist, riding in fog). **Judge it yourself at sunrise and sunset on a phone.**
 

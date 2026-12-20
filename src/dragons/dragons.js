@@ -7,11 +7,26 @@ import { buildDragon } from './model.js';
 import { createDragonState, stepDragon, tryTame, decayTaming, mount, dismount, serializeDragon, restoreDragon, dragonIdCounter, clamp, TAME_RANGE, TAME_STEPS } from './sim.js';
 
 const MAX_DRAGONS = 12;
+const TAU = Math.PI * 2;
 
 export function createDragons({ scene, camera, voxels, rng = Math.random }) {
   const list = [];
   let clock = 0, mounted = null, camState = null, baseFov = camera.fov;
   const tint = [1, 1, 1];
+  const events = [];     // sound and effect events, drained by the game each frame
+  const emit = (name, d, extra = {}) => events.push({ name, type: d.type, x: d.x, y: d.y + 0.6 * d.def.scale, z: d.z, scale: d.def.scale, speed: d.speed, ...extra });
+  function track(d, playerDist) {
+    const a = d.anim, fx = (d.fx ??= { flaps: Math.floor(a.phase / TAU), steps: Math.floor(a.walk * 2 / Math.PI), mode: d.mode, growl: clock + 5 + rng() * 12, call: clock + 6 + rng() * 14, noticed: -99 });
+    if (d.mode !== fx.mode) { emit(d.mode === 'air' ? 'dragon_takeoff' : 'dragon_land', d); fx.mode = d.mode; }
+    const flaps = Math.floor(a.phase / TAU);
+    if (flaps !== fx.flaps) { fx.flaps = flaps; if (d.mode === 'air' && a.amp > 0.25) emit('dragon_wing_flap', d, { amp: a.amp }); }
+    const steps = Math.floor(a.walk * 2 / Math.PI);
+    if (steps !== fx.steps) { fx.steps = steps; if (d.mode === 'ground' && a.walkAmp > 0.25) emit('dragon_step', d); }
+    if (d.riding) return;
+    if (clock >= fx.growl) { fx.growl = clock + 10 + rng() * 18; if (d.mode === 'ground' && playerDist < 45) emit('dragon_growl', d); }
+    if (clock >= fx.call) { fx.call = clock + 12 + rng() * 20; if (d.mode === 'air' && playerDist < 160) emit('dragon_screech', d); }
+    if (!d.tamed && d.mode === 'ground' && playerDist < 30 && clock - fx.noticed > 60) { fx.noticed = clock; emit('dragon_roar', d); }
+  }
 
   const world = {
     loaded: (x, z) => voxels.isLoaded(x, z),
@@ -51,6 +66,8 @@ export function createDragons({ scene, camera, voxels, rng = Math.random }) {
     get time() { return clock; },
     get mounted() { return mounted; },
     types: TYPE_ORDER,
+    /** Sound events since the last call: { name, type, x, y, z, scale, speed, amp }. */
+    drainEvents() { return events.splice(0); },
 
     spawn(type, { x, z, y, tamed = false, yaw = 0, air = false } = {}) {
       if (!DRAGONS[type]) throw new Error(`unknown dragon ${type}`);
@@ -92,7 +109,7 @@ export function createDragons({ scene, camera, voxels, rng = Math.random }) {
       const p = { x: player.pos.x, y: player.pos.y, z: player.pos.z };
       if (mounted) {
         if (mounted.mode !== 'ground') return 'Land first (look down, slow down) to dismount';
-        const d = mounted; dismount(d); mounted = null; d.model.setRider(false);
+        const d = mounted; dismount(d); mounted = null; d.model.setRider(false); emit('dragon_dismount', d);
         player.pos.x = d.x + Math.cos(d.yaw) * 2.2 * d.def.scale; player.pos.z = d.z - Math.sin(d.yaw) * 2.2 * d.def.scale;
         player.pos.y = world.ground(player.pos.x, player.pos.z, d.y + 3) + 0.01; player.vel.x = player.vel.y = player.vel.z = 0;
         camera.fov = baseFov; camera.updateProjectionMatrix(); camState = null;
@@ -105,16 +122,18 @@ export function createDragons({ scene, camera, voxels, rng = Math.random }) {
         if (r.reason === 'flying') return `${d.def.name} must be on the ground`;
         if (r.reason === 'wait') return 'Give it a moment';
         d.model.setSaddle(d.tamed);
+        emit('dragon_feed', d);
+        if (r.tamed) { emit('dragon_tamed', d); emit('dragon_roar', d); }
         return r.tamed ? `${d.def.name} tamed! Press E to ride` : `${d.def.name} trusts you more (${Math.round(r.progress * TAME_STEPS)}/${TAME_STEPS})`;
       }
       if (!mount(d, p)) return 'Too far to mount';
-      mounted = d; d.model.setRider(true); d.speed = 0;
+      mounted = d; d.model.setRider(true); d.speed = 0; emit('dragon_mount', d);
       camState = null; player.flying = false;
       return `Riding ${d.def.name}`;
     },
 
     /** Tames the nearest wild dragon immediately (test panel). */
-    tameNearest(player) { const d = api.nearest(player, 40); if (!d) return null; d.tamed = true; d.tameProgress = 1; d.model.setSaddle(true); return d; },
+    tameNearest(player) { const d = api.nearest(player, 40); if (!d) return null; if (!d.tamed) { emit('dragon_tamed', d); emit('dragon_roar', d); } d.tamed = true; d.tameProgress = 1; d.model.setSaddle(true); return d; },
 
     update(dt, player, input, extra = {}) {
       clock += dt;
@@ -125,6 +144,7 @@ export function createDragons({ scene, camera, voxels, rng = Math.random }) {
         d.t += dt;
         if (d.anim.jaw > 0) d.anim.jaw = Math.max(0, d.anim.jaw - dt * 1.5);
         stepDragon(d, dt, { world, rng, player: pl, input: d === mounted ? input : null, look });
+        track(d, Math.hypot(d.x - pl.x, d.z - pl.z));
         place(d);
       }
       if (mounted) {

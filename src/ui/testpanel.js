@@ -5,11 +5,12 @@
 import { ORDER, WEATHER } from '../weather/presets.js';
 import { PRESETS } from '../core/quality.js';
 import { DRAGONS, TYPE_ORDER } from '../dragons/types.js';
+import { CATALOG, GROUPS } from '../audio/catalog.js';
 
 const pad = (n) => String(Math.floor(n)).padStart(2, '0');
 const clock = (h) => `${pad(h)}:${pad((h % 1) * 60)}`;
 
-export function createTestPanel({ root, getEnv, getSession, quality, ambience, sound, getStats, actions, getDragons }) {
+export function createTestPanel({ root, getEnv, getSession, quality, ambience, sound, getStats, actions, getDragons, testSound, getSpace }) {
   const syncs = [];       // functions that refresh controls from the game state
   let open = false, timer = 0;
 
@@ -185,6 +186,27 @@ export function createTestPanel({ root, getEnv, getSession, quality, ambience, s
     button(t, 'Thunder close', () => ambience.thunder(120));
     button(t, 'Thunder far', () => ambience.thunder(1500));
     b.append(el('div', 'tp-note', 'Everything is generated live. Tap once anywhere to unlock sound. Files in assets/sounds with the same name replace the generated sound.'));
+  });
+
+  // ---- Sound effects ---------------------------------------------------------------------
+  section('Sound effects', (b) => {
+    readout(b, 'Space (echo)', () => { const s = getSpace?.(), u = sound.space(); return u.underwater ? 'underwater' : s ? `${s.zone} · enclosure ${Math.round(s.enclosure * 100)}% · ${s.sky ? 'sky above' : `roof ${s.ceiling} m up`}` : '-'; });
+    readout(b, 'Sounds played', () => { const s = sound.stats(); return `${s.played} (3D ${s.spatial}, your files ${s.files}, generated ${s.generated}, skipped ${s.culled})`; });
+    readout(b, 'Last sounds', () => sound.stats().recent.slice(0, 4).map((r) => `${r.name}${r.dist !== undefined ? ` ${r.dist}m` : ''}`).join(', ') || '-');
+    slider(b, 'Echo amount', { min: 0, max: 2, step: 0.05, get: () => sound.reverb(), set: (v) => sound.setReverb(v) });
+    toggle(b, 'Use generated sounds when a file is missing', () => sound.synthEnabled(), (v) => sound.setSynth(v));
+    b.append(el('div', 'tp-note', '● after a name = your file is loaded. No dot = the generated sound plays. 3D sounds play 7 blocks in front of you: turn around to hear them move. Walk into a cave or under a roof and press them again to hear the echo change.'));
+    for (const group of GROUPS) {
+      if (group === 'Weather and nature' || group === 'Music') continue;
+      b.append(el('div', 'tp-note', group));
+      const g = group === 'x' ? null : el('div', 'tp-grid'); b.append(g);
+      for (const def of Object.values(CATALOG)) {
+        if (def.group !== group || def.future) continue;
+        const btn = button(g, def.name, () => testSound?.(def.name));
+        btn.title = def.desc + (def.spatial ? ' (3D)' : '') + (def.loop ? ' (loop: plays 3 s)' : '');
+        syncs.push(() => { const mark = sound.has(def.name) || (def.fallback && sound.has(def.fallback)) ? ' ●' : ''; const text = def.name + mark; if (btn.textContent !== text) btn.textContent = text; });
+      }
+    }
   });
 
   // ---- Player -----------------------------------------------------------------------------
