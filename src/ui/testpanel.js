@@ -6,11 +6,12 @@ import { ORDER, WEATHER } from '../weather/presets.js';
 import { PRESETS } from '../core/quality.js';
 import { DRAGONS, TYPE_ORDER } from '../dragons/types.js';
 import { CATALOG, GROUPS } from '../audio/catalog.js';
+import { SPECIES } from '../wildlife/species.js';
 
 const pad = (n) => String(Math.floor(n)).padStart(2, '0');
 const clock = (h) => `${pad(h)}:${pad((h % 1) * 60)}`;
 
-export function createTestPanel({ root, getEnv, getSession, quality, ambience, sound, getStats, actions, getDragons, testSound, getSpace, perfTools, biomeTools }) {
+export function createTestPanel({ root, getEnv, getSession, quality, ambience, sound, getStats, actions, getDragons, getWildlife, testSound, getSpace, perfTools, biomeTools }) {
   const syncs = [];       // functions that refresh controls from the game state
   let open = false, timer = 0;
 
@@ -273,6 +274,22 @@ export function createTestPanel({ root, getEnv, getSession, quality, ambience, s
     readout(b, 'Nearest', () => { const s = getSession(); const d = s && dr()?.nearest(s.player, 80); return d ? `${d.def.name} · ${d.tamed ? 'tamed' : `wild ${Math.round(d.tameProgress * 100)}%`} · ${d.mode} · ${Math.hypot(d.x - s.player.pos.x, d.z - s.player.pos.z).toFixed(0)} m` : 'none'; });
     readout(b, 'Riding', () => { const d = dr()?.mounted; return d ? `${d.def.name} · ${d.speed.toFixed(1)} m/s · alt ${d.y.toFixed(0)} · ${d.mode}` : 'no'; });
     b.append(el('div', 'tp-note', 'Wild dragons wander, circle and land. Walk close and press E (or Feed) three times to tame one, then E again to ride. Look to steer, W throttle, Shift boost, Space climb, C dive. Land slowly to dismount. Dragons are not saved yet (no save system).'));
+  });
+
+  // ---- Wildlife ---------------------------------------------------------------------------
+  section('Wildlife', (b) => {
+    const wl = () => getWildlife?.();
+    const sel = el('select'); sel.id = 'tp-species';
+    for (const sp of SPECIES) { const o = el('option', '', `${sp.name} (${sp.rarity})`); o.value = sp.id; sel.append(o); }
+    b.append(sel);
+    const g = group(b);
+    button(g, 'Spawn 10 m ahead', () => { const s = getSession(); if (s && wl()) wl().spawnNear(sel.value, s.player, 10); });
+    button(g, 'Spawn group x4', () => { const s = getSession(); if (s && wl()) for (let i = 0; i < 4; i++) wl().spawnNear(sel.value, s.player, 8 + i * 2); });
+    button(g, 'Remove all', () => wl()?.clear());
+    readout(b, 'Animals', () => { const t = wl()?.stats(); return t ? `${t.total} alive · ${t.full} full · ${t.lite} lite · ${t.caught} hunted` : '–'; });
+    readout(b, 'Discovered', () => { const w = wl(); return w ? `${w.discovered().length} / ${w.total}` : '–'; });
+    readout(b, 'Nearest', () => { const s = getSession(), w = wl(); if (!s || !w) return '–'; let best = null, bd = 1e9; for (const a of w.list()) { const d = Math.hypot(a.x - s.player.pos.x, a.z - s.player.pos.z); if (d < bd) { bd = d; best = a; } } return best ? `${best.sp.name} · ${best.state} · ${bd.toFixed(0)} m` : 'none'; });
+    b.append(el('div', 'tp-note', 'Animals spawn by biome around you (Pause > Graphics > Animals amount). Predators hunt their prey; deer, rabbits etc. flee when you come close; some animals sleep by day or night. Attack is a lunge only: there is no player health yet.'));
   });
 
   function refresh() { for (const fn of syncs) fn(); }

@@ -178,7 +178,7 @@ const BUILDERS = {
     }
     for (let i = 0; i < 3; i++) put(x + Math.round(Math.cos(i * 2.1) * 2), g + 1, z + Math.round(Math.sin(i * 2.1) * 2), ID.pine_log, false);
   },
-  fantasy_big(put, x, g, z, r) { BUILDERS.fantasy(put, x, g, z, r, { big: true, min: 18, max: 26 }); },
+  fantasy_big(put, x, g, z, r) { BUILDERS.fantasy(put, x, g, z, r, { big: true, min: 16, max: 24 }); },
   willow(put, x, g, z, r) {
     const h = pick(r, 1, 5, 8), [lx, lz] = DIRS[Math.floor(r(2) * 4)];
     let cx = x, cz = z;
@@ -200,8 +200,52 @@ const BUILDERS = {
     }
     blob(put, r, 1, x, g + h, z, 7, 3, 7, [ID.leaves, ID.jungle_leaves], 0.05);
   },
+  /**
+   * Height classes (blocks): small 4-7, medium 8-14, tall 15-24, giant 25-40, legendary 40-65.
+   * One parametric builder: a straight (or 3x3 for giant+) trunk, several canopy tiers that widen
+   * toward the middle, a few short branches and buttress roots. Canopy radius is always <= 7 so the
+   * tree never reaches past TREE_REACH. Tall trees are readable from far away.
+   */
+  tower(put, x, g, z, r, o) {
+    const h = pick(r, 1, o.min, o.max), log = o.log ?? ID.oak_log, leaf = o.leaves ?? [ID.leaves];
+    const fat = o.fat ?? 0;                       // 0: 1x1, 1: plus shape, 2: 3x3
+    const cols = [[0, 0]];
+    if (fat >= 1) cols.push([1, 0], [-1, 0], [0, 1], [0, -1]);
+    if (fat >= 2) cols.push([1, 1], [-1, 1], [1, -1], [-1, -1]);
+    for (const [dx, dz] of cols) column(put, x + dx, g + 1, g + h - (dx || dz ? 2 : 0), z + dz, log);
+    if (fat) for (let i = 0; i < 8; i++) { const [dx, dz] = DIRS[i % 8]; const ex = Math.round(dx * (2 + fat)), ez = Math.round(dz * (2 + fat)); column(put, x + ex, g + 1, g + 2 + (i % 2), z + ez, log); }
+    const maxR = Math.min(7, o.rad ?? 3 + Math.floor(h / 8));
+    const tiers = h >= 40 ? 5 : h >= 25 ? 4 : h >= 15 ? 3 : 2;
+    const top = g + h, span = Math.max(4, Math.floor(h * (h >= 25 ? 0.55 : 0.4)));
+    for (let t = 0; t < tiers; t++) {
+      const f = tiers === 1 ? 1 : t / (tiers - 1);                 // 0 = lowest tier, 1 = crown
+      const y = top - Math.round((1 - f) * span);
+      const rr = Math.max(2, Math.round(maxR * (t === tiers - 1 ? 0.8 : 0.6 + 0.4 * Math.sin((0.25 + f * 0.6) * Math.PI))));
+      blob(put, r, 10 + t, x, y, z, rr, Math.max(1, Math.round(rr * 0.45)), rr, leaf, 0.06);
+      if (t < tiers - 1) {                                          // a branch carrying the tier
+        const [dx, dz] = DIRS[(Math.floor(r(30 + t) * 4)) % 4];
+        branch(put, x, y - 1, z, dx, dz, Math.min(3, rr - 1), log);
+      }
+    }
+    blob(put, r, 40, x, top + 2, z, Math.max(1, maxR - 4), 1, Math.max(1, maxR - 4), leaf, 0.04);
+    if (o.glow) for (let i = 0; i < 10; i++) put(x + Math.round((r(60 + i) - 0.5) * 2 * maxR), top - Math.floor(r(70 + i) * span), z + Math.round((r(80 + i) - 0.5) * 2 * maxR), o.glow, true);
+  },
+  oak_tall(put, x, g, z, r) { BUILDERS.tower(put, x, g, z, r, { min: 13, max: 21 }); },
+  oak_giant(put, x, g, z, r) { BUILDERS.tower(put, x, g, z, r, { min: 23, max: 37, fat: 2, rad: 7 }); },
+  oak_legend(put, x, g, z, r) { BUILDERS.tower(put, x, g, z, r, { min: 38, max: 59, fat: 2, rad: 7 }); },
+  autumn_tall(put, x, g, z, r) { BUILDERS.tower(put, x, g, z, r, { min: 13, max: 21, leaves: [ID.leaves_orange, ID.leaves_gold, ID.leaves_red] }); },
+  autumn_giant(put, x, g, z, r) { BUILDERS.tower(put, x, g, z, r, { min: 23, max: 36, fat: 2, rad: 7, leaves: [ID.leaves_gold, ID.leaves_orange, ID.leaves_red] }); },
+  cherry_tall(put, x, g, z, r) { BUILDERS.tower(put, x, g, z, r, { min: 13, max: 20, log: ID.cherry_log, leaves: [ID.cherry_leaves, ID.cherry_leaves, ID.blossom_leaves] }); },
+  cherry_giant(put, x, g, z, r) { BUILDERS.tower(put, x, g, z, r, { min: 23, max: 34, fat: 2, rad: 7, log: ID.cherry_log, leaves: [ID.cherry_leaves, ID.cherry_leaves, ID.blossom_leaves] }); },
+  pine_tall(put, x, g, z, r) { BUILDERS.pine(put, x, g, z, r, { min: 16, max: 24 }); },
+  pine_giant(put, x, g, z, r) { BUILDERS.tower(put, x, g, z, r, { min: 24, max: 37, fat: 1, rad: 5, log: ID.pine_log, leaves: [ID.leaves] }); },
+  snow_pine_giant(put, x, g, z, r) { BUILDERS.tower(put, x, g, z, r, { min: 24, max: 37, fat: 1, rad: 5, log: ID.pine_log, leaves: [ID.snow_pine_leaves] }); },
+  jungle_legend(put, x, g, z, r) { BUILDERS.tower(put, x, g, z, r, { min: 40, max: 58, fat: 2, rad: 7, log: ID.jungle_log, leaves: [ID.jungle_leaves] }); },
+  mystic_giant(put, x, g, z, r) { BUILDERS.tower(put, x, g, z, r, { min: 26, max: 39, fat: 2, rad: 7, log: ID.pine_log, leaves: [ID.blue_leaves, ID.blue_leaves, ID.glow_leaves], glow: ID.glow_leaves }); },
+  mystic_legend(put, x, g, z, r) { BUILDERS.tower(put, x, g, z, r, { min: 42, max: 61, fat: 2, rad: 7, log: ID.pine_log, leaves: [ID.blue_leaves, ID.glow_leaves], glow: ID.glow_leaves }); },
+  willow_tall(put, x, g, z, r) { BUILDERS.tower(put, x, g, z, r, { min: 12, max: 18, leaves: [ID.swamp_leaves] }); },
   snow_pine(put, x, g, z, r) { BUILDERS.pine(put, x, g, z, r, { leaf: ID.snow_pine_leaves, min: 8, max: 15 }); },
-  cherry_big(put, x, g, z, r) { BUILDERS.cherry(put, x, g, z, r, { min: 9, max: 14, size: 1.5 }); },
+  cherry_big(put, x, g, z, r) { BUILDERS.cherry(put, x, g, z, r, { min: 9, max: 14, size: 1 }); },
   cactus(put, x, g, z, r) {
     const h = pick(r, 1, 2, 4);
     column(put, x, g + 1, g + h, z, ID.cactus);
@@ -219,5 +263,5 @@ const BUILDERS = {
   },
 };
 
-export const TREE_KINDS = Object.keys(BUILDERS);
+export const TREE_KINDS = Object.keys(BUILDERS).filter((k) => k !== 'tower');
 export function buildTree(kind, wx, wz, ground, r, put) { BUILDERS[kind](put, wx, ground, wz, r); }

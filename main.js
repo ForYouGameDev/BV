@@ -27,6 +27,7 @@ import { createAmbience } from './src/audio/ambience.js';
 import { createEnvironment } from './src/environment/environment.js';
 import { createTestPanel } from './src/ui/testpanel.js';
 import { createDragons } from './src/dragons/dragons.js';
+import { createWildlife } from './src/wildlife/wildlife.js';
 import { MATERIALS, CATALOG } from './src/audio/catalog.js';
 import { BIOMES } from './src/world/biomes/registry.js';
 import { createShadows } from './src/sky/shadows.js';
@@ -133,6 +134,7 @@ const applyScale = () => {
   renderer.setPixelRatio(Math.max(0.5, Math.min(devicePixelRatio, 1.5) * quality.values.scale));
   renderer.setSize(innerWidth, innerHeight, false);
 };
+let wildlife = null;
 let stride = 0, wasGround = true, inWater = false, env = null, dragons = null, lastPrompt = '';
 
 const hud = createHud({ hotbar: $('hotbar'), toast: $('toast'), debug: $('debug') }, atlasCanvas);
@@ -262,6 +264,7 @@ const panel = createTestPanel({
   getStats: () => ({ fps, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, chunks: session?.streamer.stats().meshes ?? 0 }),
   actions: { setFly, groundPlayer },
   getDragons: () => dragons,
+  getWildlife: () => wildlife,
   getSpace: () => lastSpace,
   biomeTools: {
     getBiomes: () => biomes, getDiscovery: () => discovery, getParticles: () => particles,
@@ -294,6 +297,7 @@ function applyVegetation() {
   shadows?.setDarkness(q.shadowDark);
   shadows?.setTreeShadows(q.shadowTrees);
   particles?.setBudget(Math.min(2, q.density));
+  wildlife?.setAmount(q.animals ?? 0.7);
 }
 
 function applyRadius(value) {
@@ -308,7 +312,7 @@ function applyRadius(value) {
 function quit() {
   shadows?.dispose(); shadows = null;
   discovery?.flush(); particles?.dispose(); particles = null; biomes = null; biomeMap?.close();
-  dragons?.dispose(); dragons = null; env?.dispose(); env = null;
+  dragons?.dispose(); dragons = null; wildlife?.dispose(); wildlife = null; env?.dispose(); env = null;
   panel?.close();
   session?.save.close();
   session?.pool.terminate();
@@ -353,6 +357,13 @@ function start() {
       }
       dragons = createDragons({ scene, camera, voxels });
       dragons.setViewDistance(perf.values.entityDistance);
+      {
+        const key = `bv.wild.${worldId}`; let seen = [];
+        try { seen = JSON.parse(storage.get(key, '[]')); } catch { /* none yet */ }
+        wildlife = createWildlife({ scene, voxels, generator, seed, discovered: seen,
+          onDiscover: (sp, n) => { hud.message(`New animal: ${sp.name} (${sp.rarity}) · ${n}/${wildlife?.total ?? ''}`, 3500); storage.set(key, JSON.stringify(wildlife.discovered())); } });
+        wildlife.setAmount(quality.values.animals); wildlife.setDrawDistance(Math.min(160, perf.values.entityDistance));
+      }
       env = createEnvironment({ scene, camera, renderer, streamer, sound, ambience, seed, quality, heightAt });
       biomes = createBiomeManager({ generator, discovery, hud, atmosphere: env.atmosphere });
       env.setBiomeAudio(biomes.audio);
@@ -378,11 +389,11 @@ function start() {
   if (!perf.values.firstRunDone) {
     const hadChoice = storage.get('blockverse.quality', null) !== null;
     if (!hadChoice) {
+      // Default is Medium for everyone (user's choice); the benchmark only supplies the "restore recommended" target.
       const cpuMs = runBenchmark({ generator, meshChunk });
       const rec = recommendPreset({ cpuMs, cores: navigator.hardwareConcurrency ?? 4, memoryGB: navigator.deviceMemory ?? 4, coarse, pixels: innerWidth * innerHeight * devicePixelRatio ** 2 });
       storage.set('blockverse.recommended', rec);
-      quality.preset('AUTO', rec); perf.set('auto', true);
-      hud.message(`Auto graphics: ${rec} (benchmark ${cpuMs.toFixed(0)} ms)`, 3000);
+      perf.set('auto', true);      // adaptive optimisation may still lower detail temporarily if the game runs slowly
     }
     perf.set('firstRunDone', true);
   }
@@ -468,7 +479,7 @@ renderer.setAnimationLoop((now) => {
     biomeMap?.update(player);
     profiler.end('biomes');
   }
-  dragons.setTint(...env.tint);
+  dragons.setTint(...env.tint); wildlife?.setTint(...env.tint);
   if (state === 'loading' && streamer.stats().meshes >= 9) { setState('playing'); profiler.reset(); playingSince = now; }
 
   if (state === 'playing') {
@@ -489,6 +500,7 @@ renderer.setAnimationLoop((now) => {
       wasRiding = riding; touch.reset(); desktop.reset();
       document.body.classList.toggle('riding', riding); $('dragon-hud').hidden = !riding;
     }
+    wildlife?.update(dt, player, { night: env.state.night });
     dragons.update(dt, player, { ...controls, glide: b.glide && riding }, { bankScale: dragonCfg.bank });
     profiler.end('update');
     if (wasGround && player.vel.y > 5) sound.play('jump', 0.8);
@@ -601,7 +613,7 @@ $('quit').addEventListener('click', quit);
 $('pause').addEventListener('click', actions.pause);
 $('test-btn').addEventListener('click', togglePanel);
 $('graphics').addEventListener('change', (e) => {
-  if (e.target.value === 'AUTO') { quality.preset('AUTO', storage.get('blockverse.recommended', coarse ? 'LOW' : 'MEDIUM')); perf.set('auto', true); } // the player turned adaptive optimisation on
+  if (e.target.value === 'AUTO') { quality.preset('AUTO', storage.get('blockverse.recommended', 'MEDIUM')); perf.set('auto', true); } // the player turned adaptive optimisation on
   else quality.preset(e.target.value);
 });
 quality.onChange((v) => { $('graphics').value = v.preset; });
@@ -637,7 +649,7 @@ $('p-entity').addEventListener('input', (e) => perf.set('entityDistance', Number
 $('p-bg').addEventListener('change', (e) => perf.set('backgroundSim', Number(e.target.value)));
 $('p-restore').addEventListener('click', () => {
   perf.restore(); adaptive.reset();
-  quality.preset('AUTO', storage.get('blockverse.recommended', coarse ? 'LOW' : 'MEDIUM'));
+  quality.preset('AUTO', storage.get('blockverse.recommended', 'MEDIUM'));
   hud.message('Recommended settings restored');
 });
 $('erase').addEventListener('click', async () => {
@@ -675,13 +687,13 @@ $('intro').addEventListener('click', () => $('intro').remove());
 
 // Read-only hook for the automated browser test (tests/smoke.mjs).
 if (new URLSearchParams(location.search).has('test')) {
-  globalThis.__blockverse = () => ({ state, session, sound, env, dragons, ambience, shadows: () => shadows, biomes: () => biomes, discovery: () => discovery, particles: () => particles, generator: () => session && session.generator, space: () => lastSpace, quality, panel, renderer, scene, camera, block: hud.current(), perf, profiler, adaptive, scheduler, dashboard, contextLost: () => contextLost });
+  globalThis.__blockverse = () => ({ state, session, sound, env, dragons, wildlife: () => wildlife, ambience, shadows: () => shadows, biomes: () => biomes, discovery: () => discovery, particles: () => particles, generator: () => session && session.generator, space: () => lastSpace, quality, panel, renderer, scene, camera, block: hud.current(), perf, profiler, adaptive, scheduler, dashboard, contextLost: () => contextLost });
 }
 
 
 // ---- graphics details in the pause menu: every control is bound to one quality value (data-q)
 const gfxControls = [...document.querySelectorAll('[data-q]')];
-const shownValue = (key, v) => (key === 'scale' ? `${Math.round(v * 100)}%` : key === 'density' || key === 'plants' || key === 'shadowDark' ? `${Math.round(v * 100)}%` : String(v));
+const shownValue = (key, v) => (key === 'scale' ? `${Math.round(v * 100)}%` : key === 'density' || key === 'plants' || key === 'shadowDark' || key === 'animals' ? `${Math.round(v * 100)}%` : String(v));
 function syncGraphicsControls() {
   const v = quality.base;           // what the player chose (automatic reductions are not shown as the choice)
   for (const el of gfxControls) {

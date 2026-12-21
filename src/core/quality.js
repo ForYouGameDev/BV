@@ -7,16 +7,18 @@
  *   shadows 0-3   sun/moon shadows: off, low, medium, high
  *   shadowDark 0.1-1 how dark shadows are
  *   veg     1-8   plant draw distance in chunks    vegAnim 0/1  plants sway and bend
+
+ *   animals 0-1.5 wildlife amount (0 = no animals)
  *   plants  0.1-1 share of flowers/grass that is drawn      trees 0-2  tree quality (0 thin leaves, 2 full)
  */
 export const PRESETS = {
-  'VERY LOW': { cloud: 0, weather: 0, density: 0.4, scale: 0.6, radius: 2, veg: 1, vegAnim: 0, plants: 0.3, trees: 0, shadows: 0, shadowDark: 0.6, shadowTrees: 0 },
-  LOW: { cloud: 0, weather: 0, density: 0.6, scale: 0.75, radius: 3, veg: 2, vegAnim: 0, plants: 0.5, trees: 0, shadows: 0, shadowDark: 0.6, shadowTrees: 0 },
-  MEDIUM: { cloud: 1, weather: 1, density: 1, scale: 1, radius: 4, veg: 3, vegAnim: 1, plants: 0.8, trees: 1, shadows: 1, shadowDark: 0.6, shadowTrees: 0 },
-  HIGH: { cloud: 2, weather: 2, density: 1, scale: 1.25, radius: 6, veg: 5, vegAnim: 1, plants: 1, trees: 2, shadows: 2, shadowDark: 0.6, shadowTrees: 0 },
-  ULTRA: { cloud: 3, weather: 3, density: 1.3, scale: 1.5, radius: 8, veg: 7, vegAnim: 1, plants: 1, trees: 2, shadows: 3, shadowDark: 0.6, shadowTrees: 0 },
+  'VERY LOW': { cloud: 0, weather: 0, density: 0.4, scale: 0.6, radius: 2, veg: 1, vegAnim: 0, plants: 0.3, trees: 0, shadows: 0, shadowDark: 0.6, shadowTrees: 0, animals: 0.2 },
+  LOW: { cloud: 0, weather: 0, density: 0.6, scale: 0.75, radius: 3, veg: 2, vegAnim: 0, plants: 0.5, trees: 0, shadows: 0, shadowDark: 0.6, shadowTrees: 0, animals: 0.4 },
+  MEDIUM: { cloud: 1, weather: 1, density: 1, scale: 1.2, radius: 6, veg: 4, vegAnim: 1, plants: 0.8, trees: 1, shadows: 1, shadowDark: 0.6, shadowTrees: 0, animals: 0.7 },
+  HIGH: { cloud: 2, weather: 2, density: 1, scale: 1.25, radius: 6, veg: 5, vegAnim: 1, plants: 1, trees: 2, shadows: 2, shadowDark: 0.6, shadowTrees: 0, animals: 1 },
+  ULTRA: { cloud: 3, weather: 3, density: 1.3, scale: 1.5, radius: 8, veg: 7, vegAnim: 1, plants: 1, trees: 2, shadows: 3, shadowDark: 0.6, shadowTrees: 0, animals: 1.3 },
 };
-const LIMITS = { cloud: [0, 3, 1], weather: [0, 3, 1], density: [0.2, 2, 0], scale: [0.5, 2, 0], radius: [2, 10, 1], veg: [1, 8, 1], vegAnim: [0, 1, 1], plants: [0.1, 1, 0], trees: [0, 2, 1], shadows: [0, 3, 1], shadowDark: [0.1, 1, 0], shadowTrees: [0, 1, 1] };
+const LIMITS = { cloud: [0, 3, 1], weather: [0, 3, 1], density: [0.2, 2, 0], scale: [0.5, 2, 0], radius: [2, 10, 1], veg: [1, 8, 1], vegAnim: [0, 1, 1], plants: [0.1, 1, 0], trees: [0, 2, 1], shadows: [0, 3, 1], shadowDark: [0.1, 1, 0], shadowTrees: [0, 1, 1], animals: [0, 1.5, 0] };
 
 function clean(raw) {
   const out = {};
@@ -38,7 +40,7 @@ function clean(raw) {
  */
 export function createQuality(storage, coarse = false) {
   const key = 'blockverse.quality';
-  const first = coarse ? 'LOW' : 'MEDIUM';
+  const first = 'MEDIUM';          // everyone starts on Medium (radius 6, resolution 120%, tree leaves medium)
   let base = { preset: first, ...PRESETS[first] };
   try { base = { ...base, ...clean(JSON.parse(storage.get(key, 'null'))) }; } catch { /* bad saved data: keep defaults */ }
   let mod = { scale: 1, radius: 0, density: 1 };

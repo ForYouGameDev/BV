@@ -147,3 +147,13 @@ Tested = 81 unit tests (incl. tests/biomes.test.mjs) + browser run per biome wit
 | Separate Dragon HUD + settings | Implemented; HUD swap checked in software-GL browser |
 | Phone feel / real multitouch | Not tested |
 | Ecosystem/wildlife, underwater life, fantasy creatures, taller trees, species commands, seasons | NOT done in this pass |
+
+## Wildlife + tall trees + defaults (prompt 2, part 2)
+| Item | Status |
+|---|---|
+| 60 species, per-biome spawn, rarities, fantasy creatures | Implemented; unit-tested |
+| AI states (13), predator/prey, drink/eat/sleep, herds | Implemented; unit-tested |
+| Fish/dolphins/jellyfish/sharks in water | Implemented; unit-tested confinement |
+| Tall/giant/legendary trees | Implemented; reach tested |
+| Default Medium (radius 6, 120%, trees medium) | Done, test updated |
+| Phone performance, sounds, coral/kelp, depth fog, taming, seasons | Not done / not measured |

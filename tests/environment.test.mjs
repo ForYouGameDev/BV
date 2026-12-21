@@ -145,7 +145,8 @@ test('quality presets apply, individual changes become custom, bad saved data is
   const mem = {};
   const storage = { get: (k, d) => mem[k] ?? d, set: (k, v) => { mem[k] = v; } };
   const q = createQuality(storage, true);
-  assert.equal(q.values.preset, 'LOW');
+  assert.equal(q.values.preset, 'MEDIUM');
+  assert.equal(q.values.radius, 6); assert.equal(q.values.scale, 1.2); assert.equal(q.values.trees, 1);
   q.preset('ULTRA');
   assert.equal(q.values.cloud, 3);
   q.set('cloud', 99);
