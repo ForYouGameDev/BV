@@ -273,8 +273,9 @@ quality.onChange(() => { applyScale(); applyRadius(quality.values.radius); apply
 
 function applyVegetation() {
   const q = quality.values;
-  session?.streamer.setVegetation({ radius: q.veg, bend: q.vegAnim ? 1 : 0, wind: q.vegAnim ? 0.12 : 0 });
-  particles?.setBudget(Math.min(2, (q.density ?? 1) * (1 - 0 )));
+  session?.streamer.setVegetation({ radius: q.veg, bend: q.vegAnim ? 1 : 0, wind: q.vegAnim ? 0.12 : 0, density: q.plants });
+  session?.streamer.setTreeQuality(q.trees);
+  particles?.setBudget(Math.min(2, q.density));
 }
 
 function applyRadius(value) {
@@ -643,3 +644,21 @@ $('intro').addEventListener('click', () => $('intro').remove());
 if (new URLSearchParams(location.search).has('test')) {
   globalThis.__blockverse = () => ({ state, session, sound, env, dragons, ambience, biomes: () => biomes, discovery: () => discovery, particles: () => particles, generator: () => session && session.generator, space: () => lastSpace, quality, panel, renderer, scene, camera, block: hud.current(), perf, profiler, adaptive, scheduler, dashboard, contextLost: () => contextLost });
 }
+
+
+// ---- graphics details in the pause menu: every control is bound to one quality value (data-q)
+const gfxControls = [...document.querySelectorAll('[data-q]')];
+const shownValue = (key, v) => (key === 'scale' ? `${Math.round(v * 100)}%` : key === 'density' || key === 'plants' ? `${Math.round(v * 100)}%` : String(v));
+function syncGraphicsControls() {
+  const v = quality.base;           // what the player chose (automatic reductions are not shown as the choice)
+  for (const el of gfxControls) {
+    const key = el.dataset.q;
+    if (el.type === 'checkbox') el.checked = Boolean(v[key]); else el.value = String(v[key]);
+  }
+  for (const b of document.querySelectorAll('[data-qv]')) b.textContent = shownValue(b.dataset.qv, v[b.dataset.qv]);
+}
+for (const el of gfxControls) {
+  el.addEventListener('input', () => quality.set(el.dataset.q, el.type === 'checkbox' ? (el.checked ? 1 : 0) : Number(el.value)));
+}
+quality.onChange(syncGraphicsControls);
+syncGraphicsControls();

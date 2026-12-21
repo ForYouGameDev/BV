@@ -135,3 +135,19 @@ test('every block has its textures and meshing a biome chunk works', () => {
   assert.ok(m.solid.index.length > 0);
   assert.ok(ID.lava > 0 && BLOCKS[ID.lava].hot && BLOCKS[ID.lava].emissive);
 });
+
+test('tree quality thins leaves, plants carry a density value, quality presets have the new settings', async () => {
+  const g = createGenerator('perf');
+  const hit = g.findBiome('autumn', 0, 0, 3000, 48);
+  const cx = Math.floor(hit.x / CHUNK), cz = Math.floor(hit.z / CHUNK), chunks = new Map();
+  for (let z = -1; z <= 1; z++) for (let x = -1; x <= 1; x++) chunks.set(`${x},${z}`, g.generateChunk(cx + x, cz + z));
+  const get = (dx, dz) => chunks.get(`${dx},${dz}`);
+  const full = meshChunk(get, { leaf: 1, cx, cz }), thin = meshChunk(get, { leaf: 0.55, cx, cz });
+  assert.ok(thin.solid.index.length < full.solid.index.length, 'fewer triangles with thin leaves');
+  assert.equal(full.plant.rnd.length * 1, full.plant.position.length / 3);
+  assert.ok(full.plant.rnd.every((v) => v >= 0 && v < 1));
+  const { PRESETS, createQuality } = await import('../src/core/quality.js');
+  for (const p of Object.values(PRESETS)) assert.ok(p.plants >= 0.1 && p.plants <= 1 && [0, 1, 2].includes(p.trees));
+  const q = createQuality(mem()); q.set('plants', 5); q.set('trees', 9);
+  assert.equal(q.values.plants, 1); assert.equal(q.values.trees, 2); assert.equal(q.values.preset, 'CUSTOM');
+});

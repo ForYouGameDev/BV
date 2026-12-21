@@ -36,7 +36,20 @@ const AO = [0.48, 0.66, 0.83, 1];
 const OPAQUE = new Uint8Array(BLOCKS.length);
 const PLANT = new Uint8Array(BLOCKS.length), EMIT = new Uint8Array(BLOCKS.length);
 BLOCKS.forEach((b, i) => { OPAQUE[i] = b.opaque ? 1 : 0; PLANT[i] = b.plant ? 1 : 0; EMIT[i] = b.emissive ? 1 : 0; });
+const LEAF = new Uint8Array(BLOCKS.length);
+BLOCKS.forEach((b, i) => { LEAF[i] = b.key.includes('leaves') ? 1 : 0; });
 const GLOW = 2; // a vertex colour of 2 tells the shader "light-emitting": it ignores day/night dimming
+
+/**
+ * Tree quality: keeps only a fraction of every leaf block (fewer faces to draw). The choice depends on the world
+ * position, so neighbouring chunks agree and the same tree always thins the same way.
+ */
+function thinLeaves(vol, keep, cx, cz) {
+  for (let y = 0; y < HEIGHT; y++) for (let z = -1; z <= CHUNK; z++) for (let x = -1; x <= CHUNK; x++) {
+    const i = at(x, y, z);
+    if (LEAF[vol[i]] && hash2(53, cx * CHUNK + x + y * 7, cz * CHUNK + z) > keep) vol[i] = ID.air;
+  }
+}
 
 /** Copies a chunk plus a one-block border from its eight neighbours. */
 function padded(getChunk) {
@@ -54,13 +67,14 @@ function padded(getChunk) {
 }
 
 export const MESH_PARTS = ['solid', 'water', 'plant'];
-const emptyBuffers = () => ({ position: [], uv: [], tile: [], color: [], index: [] });
+const emptyBuffers = (extra = false) => ({ position: [], uv: [], tile: [], color: [], index: [], ...(extra ? { rnd: [] } : {}) });
 const finish = (b) => ({
   position: new Float32Array(b.position),
   uv: new Float32Array(b.uv),
   tile: new Float32Array(b.tile),
   color: new Float32Array(b.color),
   index: new Uint32Array(b.index),
+  ...(b.rnd ? { rnd: new Float32Array(b.rnd) } : {}),
 });
 
 // Scratch memory reused between calls (one mesher runs at a time per thread).
@@ -72,9 +86,10 @@ const mShade = new Float32Array(MASK * 4), mAo = new Uint8Array(MASK * 4), mUsed
  * getChunk(dx,dz) returns block data for the chunk at that offset (dx,dz in -1..1).
  * options.greedy (default true) turns merging off when false.
  */
-export function meshChunk(getChunk, { greedy = true } = {}) {
+export function meshChunk(getChunk, { greedy = true, leaf = 1, cx = 0, cz = 0 } = {}) {
   const vol = padded(getChunk);
-  const solid = emptyBuffers(), water = emptyBuffers(), plant = emptyBuffers();
+  if (leaf < 1) thinLeaves(vol, leaf, cx, cz);
+  const solid = emptyBuffers(), water = emptyBuffers(), plant = emptyBuffers(true);
 
   const top = new Int16Array(LAYER).fill(-1);
   for (let c = 0; c < LAYER; c++) {
@@ -187,7 +202,7 @@ export function meshChunk(getChunk, { greedy = true } = {}) {
         const id = vol[at(x, y, z)];
         if (!PLANT[id]) continue;
         const r1 = hash2(11, x * 31 + y, z), r2 = hash2(23, x, z * 17 + y), r3 = hash2(37, x + y * 5, z);
-        const ox = (r1 - 0.5) * 0.3, oz = (r2 - 0.5) * 0.3;
+        const rd = hash2(71, x * 13 + y, z * 29), ox = (r1 - 0.5) * 0.3, oz = (r2 - 0.5) * 0.3;
         const tall = BLOCKS[id].key === 'tall_grass' || BLOCKS[id].key === 'dry_grass' || BLOCKS[id].key === 'grass_glow' ? 0.7 + r3 * 0.3 : 1;
         const tile = tileIndex(BLOCKS[id].tex[1]), col = tile % COLUMNS, row = Math.floor(tile / COLUMNS);
         const c = EMIT[id] ? GLOW : Math.min(1, skyLight(x, y, z)) * 1.05;
@@ -197,7 +212,7 @@ export function meshChunk(getChunk, { greedy = true } = {}) {
           const corners = [[ax, 0, az, 0, 0], [bx, 0, bz, 1, 0], [bx, tall, bz, 1, 1], [ax, tall, az, 0, 1]];
           for (const [px, py, pz, u, v] of corners) {
             plant.position.push(x + px + ox, y + py, z + pz + oz);
-            plant.uv.push(u, v); plant.tile.push(col, row); plant.color.push(c, c, c);
+            plant.uv.push(u, v); plant.tile.push(col, row); plant.color.push(c, c, c); plant.rnd.push(rd);
           }
           plant.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
         }

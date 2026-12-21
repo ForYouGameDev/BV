@@ -131,3 +131,5 @@ Tested = 81 unit tests (incl. tests/biomes.test.mjs) + browser run per biome wit
 | Ice slipperiness | yes | **not tested by hand** |
 | Wildlife, AI ecosystem, underwater life, fantasy creatures, seasons, dragon HUD split, dragon left/right bug | **no** | from the second prompt, not done |
 | World save id | changed | `<seed>#biomes1`: old edits are not applied to the new terrain |
+
+| Graphics details menu (pause), plant amount, tree quality, biome-particle wind fix | yes | unit-tested (tree thinning, ranges); controls checked in a browser run; **speed gain on phones not measured** |

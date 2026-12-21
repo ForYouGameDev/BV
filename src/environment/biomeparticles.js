@@ -39,7 +39,7 @@ varying vec3 vCol; varying float vAlpha;
 void main() {
   vec3 base = aSeed.xyz * uBox;
   base.y -= uFall * uTime;
-  base.xz += uWind * uTime * 0.5 + vec2(sin(uTime * 0.8 + aSeed.w * 40.0), cos(uTime * 0.6 + aSeed.w * 25.0)) * uDrift * 0.5;
+  base.xz += uWind + vec2(sin(uTime * 0.8 + aSeed.w * 40.0), cos(uTime * 0.6 + aSeed.w * 25.0)) * uDrift * 0.5;
   vec3 q = base - uCam;
   q = mod(q + 0.5 * uBox, uBox) - 0.5 * uBox;
   vec4 mv = viewMatrix * vec4(uCam + q, 1.0);
@@ -78,6 +78,7 @@ export function createBiomeParticles(scene) {
   points.frustumCulled = false; points.renderOrder = 6;
   scene.add(points);
 
+  const windOff = new THREE.Vector2();
   let shown = 'none', wanted = 'none', fade = 0, count = 0, budget = 1;
   const apply = (name) => {
     const k = KINDS[name] ?? KINDS.none;
@@ -100,7 +101,10 @@ export function createBiomeParticles(scene) {
       uniforms.uFade.value = shown === 'none' ? 0 : fade * (KINDS[shown].night ? Math.min(1, (night - 0.3) * 2.5) : 1);
       uniforms.uTime.value += dt; uniforms.uNight.value = night; uniforms.uPx.value = pxScale;
       uniforms.uCam.value.copy(camera.position);
-      uniforms.uWind.value.set(Math.max(-8, Math.min(8, windX * 0.35)), Math.max(-8, Math.min(8, windZ * 0.35)));
+      // Wind carries particles. Adding up the movement each frame keeps them smooth when the wind speed or direction changes.
+      windOff.x += Math.max(-8, Math.min(8, windX * 0.35)) * 0.5 * dt; windOff.y += Math.max(-8, Math.min(8, windZ * 0.35)) * 0.5 * dt;
+      windOff.x %= 3000; windOff.y %= 3000;
+      uniforms.uWind.value.copy(windOff);
       points.visible = uniforms.uFade.value > 0.01 && count > 0;
     },
     stats: () => ({ kind: shown, active: points.visible ? count : 0, max: MAX_PARTICLES }),

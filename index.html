@@ -41,6 +41,27 @@
       <input id="volume" type="range" min="0" max="100" step="5">
       <label for="graphics">Graphics</label>
       <select id="graphics"><option>AUTO</option><option>VERY LOW</option><option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>ULTRA</option><option>CUSTOM</option></select>
+      <details id="gfx-menu">
+        <summary>Graphics details</summary>
+        <label for="g-radius">View distance: <b data-qv="radius"></b> chunks</label>
+        <input id="g-radius" data-q="radius" type="range" min="2" max="10" step="1">
+        <label for="g-scale">Resolution: <b data-qv="scale"></b></label>
+        <input id="g-scale" data-q="scale" type="range" min="0.5" max="2" step="0.05">
+        <label for="g-cloud">Clouds: <b data-qv="cloud"></b></label>
+        <input id="g-cloud" data-q="cloud" type="range" min="0" max="3" step="1">
+        <label for="g-weather">Rain, snow and wind effects: <b data-qv="weather"></b></label>
+        <input id="g-weather" data-q="weather" type="range" min="0" max="3" step="1">
+        <label for="g-density">Particles (petals, pollen, dust): <b data-qv="density"></b></label>
+        <input id="g-density" data-q="density" type="range" min="0.2" max="2" step="0.1">
+        <label for="g-plants">Flowers and grass amount: <b data-qv="plants"></b></label>
+        <input id="g-plants" data-q="plants" type="range" min="0.1" max="1" step="0.05">
+        <label for="g-veg">Flowers and grass distance: <b data-qv="veg"></b> chunks</label>
+        <input id="g-veg" data-q="veg" type="range" min="1" max="8" step="1">
+        <label class="row"><input id="g-anim" data-q="vegAnim" type="checkbox"> Grass sways and bends</label>
+        <label for="g-trees">Tree quality</label>
+        <select id="g-trees" data-q="trees"><option value="0">Low (thin leaves)</option><option value="1">Medium</option><option value="2">High (full leaves)</option></select>
+        <small>Changing any value sets Graphics to CUSTOM. The game may also lower some values by itself if it runs slowly (Performance menu).</small>
+      </details>
       <details id="perf-menu">
         <summary>Performance</summary>
         <label class="row"><input id="p-auto" type="checkbox"> Auto optimization</label>

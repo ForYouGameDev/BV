@@ -18,7 +18,7 @@ export function handle(msg) {
   if (msg.type === 'mesh') {
     const t = performance.now();
     const c = msg.chunks;
-    const result = meshChunk((dx, dz) => c[(dz + 1) * 3 + dx + 1], { greedy: msg.greedy });
+    const result = meshChunk((dx, dz) => c[(dz + 1) * 3 + dx + 1], { greedy: msg.greedy, leaf: msg.leaf ?? 1, cx: msg.cx, cz: msg.cz });
     const transfer = [];
     for (const part of [result.solid, result.water, result.plant]) for (const a of Object.values(part)) transfer.push(a.buffer);
     return [{ type: 'mesh', id: msg.id, cx: msg.cx, cz: msg.cz, result, ms: performance.now() - t }, transfer];

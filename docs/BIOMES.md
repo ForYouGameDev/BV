@@ -43,7 +43,7 @@ generated first, in a worker, in any order).
 - `src/ui/biomemap.js`: map (M key or pause menu "Biome map"): only visited cells are drawn.
 
 ## Plants and vegetation
-Grass, flowers, mushrooms, vines, etc. are crossed quads in their own mesh part. Shader sways them with the wind and bends them away from the player. "Vegetation distance" and animation come from the graphics preset (`veg`, `vegAnim`).
+Grass, flowers, mushrooms, vines, etc. are crossed quads in their own mesh part. Shader sways them with the wind and bends them away from the player. Pause menu > Graphics details: view distance, resolution, clouds, rain/wind effects, particle amount, flowers/grass amount (`plants`, done in the shader, no rebuild), flowers/grass distance (`veg`), sway (`vegAnim`) and tree quality (`trees`: thins leaf blocks, rebuilds the meshes). Any change sets Graphics to CUSTOM.
 
 ## Holes in the ground (fixed)
 The old caves were allowed to cut through the surface, leaving open holes on about 7% of surface columns. Caves now stop 5 blocks under the surface (6 near shores). The unit test counts surface columns with air under them on three seeds and expects 0.
@@ -57,6 +57,6 @@ The old caves were allowed to cut through the surface, leaving open holes on abo
 - Verified on software rendering only; **not tested on a phone or a real GPU.** Mobile frame rate with the new plants and particles is unknown.
 - Chunk generation is about twice as slow as before (about 4.6 ms per chunk against 2.2 ms in node); it runs in the worker.
 - Lava has no health system: touching it sends you back to your last safe spot with a message.
-- Not built: seasons, animals/wildlife and AI ecosystem, underwater life, fantasy creatures, separate dragon HUD, user-adjustable plant density (only draw distance).
+- Not built: animals/wildlife and AI ecosystem, underwater life, fantasy creatures, separate dragon HUD, user-adjustable plant density (only draw distance).
 - Changed world shape: old saved block edits belong to the old terrain, so worlds are saved under a new id (`<seed>#biomes1`). Old saves are kept but not applied.
 - Audio for biomes is synthesized (insects, stream, surf, rumble, shimmer, sand); not judged by ear.

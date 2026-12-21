@@ -25,7 +25,7 @@ const HALF_DIAGONAL = 12;      // a chunk is at most this far from its centre (1
 const ema = (old, v) => (old ? old * 0.9 + v * 0.1 : v);
 
 export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt = true, cullByFog: cullOpt = true }) {
-  let greedy = greedyOpt, cullByFog = cullOpt;
+  let greedy = greedyOpt, cullByFog = cullOpt, leafKeep = 1;
   const e = 0.02 / TILE;
   const materials = {
     solid: new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, alphaTest: 0.5 }),
@@ -35,7 +35,7 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
     // Plants: crossed quads. The vertex shader sways them with the wind and bends them away from the player.
     plant: new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }),
   };
-  const plantUniforms = { uTime: { value: 0 }, uWindAmp: { value: 0.1 }, uPlayer: { value: new THREE.Vector3(0, -999, 0) }, uBend: { value: 1 } };
+  const plantUniforms = { uDensity: { value: 1 }, uTime: { value: 0 }, uWindAmp: { value: 0.1 }, uPlayer: { value: new THREE.Vector3(0, -999, 0) }, uBend: { value: 1 } };
   let plantRadius = 4;
   // Low mist: fog that is thickest near a chosen height. Shared by both materials.
   const fogUniforms = { uGroundFog: { value: 0 }, uFogTop: { value: 40 }, uFogThick: { value: 12 } };
@@ -45,7 +45,7 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
       if (name === 'plant') {
         Object.assign(shader.uniforms, plantUniforms);
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', 'uniform float uTime, uWindAmp, uBend; uniform vec3 uPlayer;\n#include <common>')
+          .replace('#include <common>', 'attribute float rnd;\nuniform float uDensity, uTime, uWindAmp, uBend; uniform vec3 uPlayer;\n#include <common>')
           .replace('#include <begin_vertex>', `#include <begin_vertex>
   float sway = uv.y * uv.y;
   vec3 wp = (modelMatrix * vec4(transformed, 1.0)).xyz;
@@ -53,7 +53,8 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
   transformed.z += cos(uTime * 1.3 + wp.z * 0.9 + wp.x * 0.4) * sway * uWindAmp * 0.7;
   vec2 away = wp.xz - uPlayer.xz;
   float near = smoothstep(1.7, 0.25, length(away)) * (1.0 - smoothstep(1.6, 2.6, abs(wp.y - uPlayer.y)));
-  transformed.xz += normalize(away + vec2(0.0001)) * near * sway * 0.55 * uBend;`);
+  transformed.xz += normalize(away + vec2(0.0001)) * near * sway * 0.55 * uBend;
+  if (rnd >= uDensity) transformed = vec3(0.0);   // plant density: unused plants collapse to nothing`);
       }
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', 'attribute vec2 tile;\nvarying vec2 vTile;\nvarying float vWorldY;\n#include <common>')
@@ -114,6 +115,7 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
       geometry.setAttribute('uv', new THREE.BufferAttribute(buf.uv, 2));
       geometry.setAttribute('tile', new THREE.BufferAttribute(buf.tile, 2));
       geometry.setAttribute('color', new THREE.BufferAttribute(buf.color, 3));
+      if (buf.rnd) geometry.setAttribute('rnd', new THREE.BufferAttribute(buf.rnd, 1));
       geometry.setIndex(new THREE.BufferAttribute(buf.index, 1));
       geometry.computeBoundingSphere(); // used by Three.js for frustum culling
       const mesh = new THREE.Mesh(geometry, materials[name]);
@@ -191,7 +193,7 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
     if (!chunks) return null;           // a neighbour is not loaded (any more): nothing to build
     if (meshFlight.has(key)) return null;
     const id = ++jobId, started = stamp;
-    const sent = pool.run({ type: 'mesh', id, cx, cz, chunks, greedy }, [], onReply);
+    const sent = pool.run({ type: 'mesh', id, cx, cz, chunks, greedy, leaf: leafKeep }, [], onReply);
     if (sent) meshFlight.set(key, started);
     return sent;
   }
@@ -270,12 +272,18 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
     /** Multiplies every block colour: how the time of day and weather light the terrain. */
     setTint(r, g, b) { for (const m of Object.values(materials)) m.color.setRGB(r, g, b); },
     /** Plant draw distance in chunks, wind strength (0 = no sway) and whether plants bend away from the player. */
-    setVegetation({ radius, wind, bend }) {
+    setVegetation({ radius, wind, bend, density }) {
+      if (density !== undefined) plantUniforms.uDensity.value = density;
       if (radius !== undefined && radius !== plantRadius) { plantRadius = radius; cullAll(); }
       if (wind !== undefined) plantUniforms.uWindAmp.value = wind;
       if (bend !== undefined) plantUniforms.uBend.value = bend ? 1 : 0;
     },
     /** Called every frame: shader time and the player position used for bending. */
+    /** Tree quality 0 (thin leaves), 1 (most leaves), 2 (all leaves). Rebuilds meshes when it changes. */
+    setTreeQuality(level) {
+      const keep = level <= 0 ? 0.55 : level === 1 ? 0.8 : 1;
+      if (keep !== leafKeep) { leafKeep = keep; this.rebuildAll(); }
+    },
     animatePlants(time, px, py, pz) { plantUniforms.uTime.value = time; plantUniforms.uPlayer.value.set(px, py, pz); },
     setRadius,
     /** Milliseconds per frame the game may spend on finished chunks (1-12). */
@@ -311,7 +319,7 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
         if (!m) continue;
         const chunks = neighbours(m.cx, m.cz);
         if (!chunks) { edgeQueue.add(key); continue; }
-        apply(m.cx, m.cz, meshChunk((dx, dz) => chunks[(dz + 1) * 3 + dx + 1], { greedy }));
+        apply(m.cx, m.cz, meshChunk((dx, dz) => chunks[(dz + 1) * 3 + dx + 1], { greedy, leaf: leafKeep, cx: m.cx, cz: m.cz }));
         stat.syncBuilds++;
       }
 

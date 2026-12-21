@@ -114,11 +114,11 @@ body[data-state="playing"] #testpanel.open, body[data-state="paused"] #testpanel
 #perf[hidden] { display: none; }
 #perf canvas { display: block; border-radius: 4px; margin-bottom: 4px; }
 #perf pre { margin: 0; font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #e8f0ff; background: rgba(8, 14, 24, .72); padding: 6px 8px; border-radius: 6px; white-space: pre-wrap; }
-#perf-menu { text-align: left; margin: 8px 0; }
-#perf-menu summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
-#perf-menu .row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
-#perf-menu .row input { width: auto; }
-#perf-menu small { display: block; opacity: .75; margin-top: 6px; }
+#perf-menu, #gfx-menu { text-align: left; margin: 8px 0; }
+#perf-menu summary, #gfx-menu summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+#perf-menu .row, #gfx-menu .row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+#perf-menu .row input, #gfx-menu .row input { width: auto; }
+#perf-menu small, #gfx-menu small { display: block; opacity: .75; margin-top: 6px; }
 button.link { background: none; border: 0; color: inherit; opacity: .65; text-decoration: underline; font-size: 12px; padding: 4px; cursor: pointer; }
 
 /* ---- biome map ---- */
