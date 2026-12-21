@@ -115,3 +115,19 @@ Fog now uses the exact sky horizon colour, thick fog climbs into the sky, and ha
 - **M4:** crafting, furnace, tools, health, hunger, mobs framework, world saves.
 - **M5:** world menu, settings screens, graphics presets, audio, greedy meshing, optimisation.
 - **M6:** release signing, device testing.
+
+## Added: 20-biome world engine (REWORLD prompt, built into BLOCKVERSE)
+Details: docs/BIOMES.md. The prompts were named "REWORLD"; this is the same project, so the work went into BLOCKVERSE.
+Tested = 81 unit tests (incl. tests/biomes.test.mjs) + browser run per biome with screenshots (tests/biomes.mjs, software rendering). **Not tested on a phone or a real GPU.**
+| Feature | Built | Status |
+|---|---|---|
+| 20 biomes (incl. underground Crystal Cavern), blended borders | yes | unit: all 20 found on 3 seeds; balance check; browser: see results in the report |
+| Holes in terrain fixed (caves no longer cut the surface) | yes | unit: 0 air-under-surface columns on 3 seeds |
+| 25 tree families, plants (crossed quads, wind sway, bending away from player) | yes | unit (plants on ground) + screenshots |
+| Rivers, lava rivers, waterfalls/lavafalls, frozen waterfalls, floating islands, Persian gardens, structures, dragon nests | yes | generation unit-tested; **look of each not judged on a device** |
+| Fog / mist / weather bias / particles / biome audio per biome | yes | runs without errors; **audio not judged by ear** |
+| Discovery, saved per world, biome map (M), teleport in developer panel | yes | discovery unit-tested; map drawing **not checked by screenshot** |
+| Lava | partial | no health system: sends you back to the last safe spot |
+| Ice slipperiness | yes | **not tested by hand** |
+| Wildlife, AI ecosystem, underwater life, fantasy creatures, seasons, dragon HUD split, dragon left/right bug | **no** | from the second prompt, not done |
+| World save id | changed | `<seed>#biomes1`: old edits are not applied to the new terrain |

@@ -22,7 +22,7 @@ export function placeBlock(player, voxels, id) {
   if (!hit || !hit.normal.some(Boolean)) return null;
   const [x, y, z] = hit.block.map((c, i) => c + hit.normal[i]);
   const current = voxels.get(x, y, z);
-  if (current !== ID.air && current !== ID.water) return null;
+  if (current !== ID.air && current !== ID.water && !BLOCKS[current].plant) return null;
   if (BLOCKS[id].solid && overlapsBlock(player.pos, player.height, x, y, z)) return null;
   return voxels.set(x, y, z, id);
 }

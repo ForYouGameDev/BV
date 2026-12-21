@@ -110,6 +110,16 @@ export function createAmbience(sound, storage) {
     n.drone.connect(bus.nature);
     n.air = gain(); chain(loopSource(pink), filter('lowpass', 500), n.air, bus.nature);
 
+    // Biome layers (all generated here, nothing copyrighted): streams, insects, volcano rumble, surf, magic shimmer, sand hiss.
+    n.stream = gain(); n.streamBand = filter('bandpass', 1100, 0.8); chain(loopSource(pink), n.streamBand, n.stream, bus.nature);
+    n.insects = gain(); { const am = gain(0.5), lfo = ctx.createOscillator(), lg = gain(0.5); lfo.type = 'triangle'; lfo.frequency.value = 19; lfo.connect(lg).connect(am.gain); lfo.start();
+      for (const f of [3300, 3470, 5100]) { const o = ctx.createOscillator(); o.frequency.value = f; o.connect(am); o.start(); } am.connect(n.insects).connect(bus.nature); }
+    n.rumble = gain(); { const am = gain(0.6), lfo = ctx.createOscillator(), lg = gain(0.35); lfo.frequency.value = 0.37; lfo.connect(lg).connect(am.gain); lfo.start(); chain(loopSource(brown), filter('lowpass', 110), am, n.rumble, bus.nature); }
+    n.surf = gain(); { const am = gain(0.5), lfo = ctx.createOscillator(), lg = gain(0.5); lfo.frequency.value = 0.11; lfo.connect(lg).connect(am.gain); lfo.start(); chain(loopSource(pink), filter('lowpass', 900), am, n.surf, bus.nature); }
+    n.shimmer = gain(); { const am = gain(0.5), lfo = ctx.createOscillator(), lg = gain(0.5); lfo.frequency.value = 0.23; lfo.connect(lg).connect(am.gain); lfo.start();
+      for (const f of [523.25, 659.25, 783.99, 1046.5]) { const o = ctx.createOscillator(); o.frequency.value = f * (1 + (Math.random() - 0.5) * 0.004); o.connect(am); o.start(); } am.connect(n.shimmer).connect(bus.nature); }
+    n.sand = gain(); chain(loopSource(white), filter('bandpass', 2600, 0.6), n.sand, bus.nature);
+
     // Music: a shared reverb and one bus each for menu and game music.
     reverbSend = gain(0.5);
     const conv = ctx.createConvolver(); conv.buffer = reverbImpulse();
@@ -161,6 +171,21 @@ export function createAmbience(sound, storage) {
     const t = ctx.currentTime;
     g.gain.setValueAtTime(0.04 + Math.random() * 0.04, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.02);
     chain(s, f, g, p, bus.weather); s.start(t, Math.random() * 3); s.stop(t + 0.03);
+  }
+
+  function croak() {
+    const when = ctx.currentTime + 0.02, pan = ctx.createStereoPanner(); pan.pan.value = Math.random() * 1.6 - 0.8; pan.connect(bus.nature);
+    const f = 110 + Math.random() * 90;
+    for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i++) note({ freq: f * (1 + i * 0.04), when: when + i * 0.11, dur: 0.09, vol: 0.05, dest: pan, type: 'square', lp: 700, attack: 0.01 });
+  }
+  function chime() {
+    const when = ctx.currentTime + 0.02, pan = ctx.createStereoPanner(); pan.pan.value = Math.random() * 1.6 - 0.8; pan.connect(bus.nature);
+    bell(72 + [0, 2, 4, 7, 9, 12, 14][Math.floor(Math.random() * 7)], when, 2.2, 0.035, pan);
+  }
+  function dripSound() {
+    const when = ctx.currentTime + 0.02, pan = ctx.createStereoPanner(); pan.pan.value = Math.random() * 1.6 - 0.8; pan.connect(bus.nature); pan.connect(reverbSend);
+    const o = ctx.createOscillator(), g = gain(0); o.frequency.setValueAtTime(1500 + Math.random() * 900, when); o.frequency.exponentialRampToValueAtTime(500, when + 0.09);
+    g.gain.setValueAtTime(0.07, when); g.gain.exponentialRampToValueAtTime(0.0005, when + 0.12); o.connect(g).connect(pan); o.start(when); o.stop(when + 0.15);
   }
 
   /** Thunder after the right delay for its distance (343 m/s). Returns the delay in seconds. */
@@ -322,7 +347,8 @@ export function createAmbience(sound, storage) {
       sinceUpdate += dt;
       if (sinceUpdate < 0.1) return;
       const step_ = sinceUpdate; sinceUpdate = 0;
-      const t = ctx.currentTime, wind = clamp(p.windSpeed / 30), calm = 1 - clamp(wind * 1.6);
+      const bm = p.biome ?? {}, bGet = (k) => clamp(bm[k] ?? 0), t = ctx.currentTime;
+      const wind = clamp(Math.max(p.windSpeed / 30, bGet('wind') * 0.22)), calm = 1 - clamp(wind * 1.6);
       moodNow = { mood: p.storm > 0.5 ? 'storm' : p.night > 0.5 ? 'night' : 'day' };
 
       smoothTo(shelterFilter.frequency, p.shelter > 0.5 ? 700 : 20000, 0.3);
@@ -355,9 +381,22 @@ export function createAmbience(sound, storage) {
       smoothTo(n.crickets.gain, nightFile ? 0 : 0.035 * p.night * calm * open);
       smoothTo(n.drone.gain, 0.012 * p.night * open);
       smoothTo(n.air.gain, 0.05 * (1 - p.night) * calm * open + 0.01);
-      if (!birdsFile && p.birds * calm * open > 0.1) {
+      // Biome layers fade over ~1.5 s, so walking from one biome to the next crossfades.
+      const day = 1 - p.night, slow = 1.5, ow = open * (p.rain > 0.5 ? 0.5 : 1);
+      smoothTo(n.stream.gain, 0.07 * bGet('water') * ow, slow); smoothTo(n.streamBand.frequency, 900 + 500 * gust, 0.5);
+      smoothTo(n.insects.gain, 0.022 * bGet('insects') * day * calm * ow, slow);
+      smoothTo(n.rumble.gain, 0.42 * bGet('rumble') * open, slow);
+      smoothTo(n.surf.gain, 0.2 * bGet('waves') * open, slow);
+      smoothTo(n.shimmer.gain, 0.011 * bGet('magic') * open, slow);
+      smoothTo(n.sand.gain, 0.03 * bGet('desert') * (0.4 + wind) * open, slow);
+      if (bGet('frogs') > 0.1 && Math.random() < step_ * 0.5 * bGet('frogs') * p.night) croak();
+      if (bGet('magic') > 0.1 && Math.random() < step_ * 0.15 * bGet('magic')) chime();
+      if (bGet('drip') > 0.1 && Math.random() < step_ * 0.7 * bGet('drip')) dripSound();
+      if (bGet('ice') > 0.1 && Math.random() < step_ * 0.05 * bGet('ice')) chime();
+      const birdLevel = p.birds * (bm.birds ?? 0.35) * (bGet('cave') > 0.5 ? 0 : 1);
+      if (!birdsFile && birdLevel * calm * open > 0.06) {
         birdTimer -= step_;
-        if (birdTimer <= 0) { chirp(); birdTimer = 1.5 + Math.random() * 5 / (0.3 + p.birds); }
+        if (birdTimer <= 0) { chirp(); birdTimer = 1.5 + Math.random() * 5 / (0.3 + birdLevel * 2); }
       }
       // Music dips while thunder rolls, then returns.
       smoothTo(bus.music.gain, volumes.music * (1 - 0.5 * clamp(ducked / 3)) * (1 - 0.35 * p.storm), 0.4);

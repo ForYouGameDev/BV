@@ -36,5 +36,90 @@ def(16, 'oak_planks', 'Oak Planks', 'oak_planks', { hardness: 2, tool: 'axe', so
 def(17, 'bricks', 'Bricks', 'bricks', { hardness: 2, tool: 'pickaxe' });
 def(18, 'glass', 'Glass', 'glass', { hardness: 0.3, opaque: false });
 
+// ---- Biome update: ids 19+ (never renumber) ----------------------------------------------
+const wood = { hardness: 2, tool: 'axe', sound: 'wood' };
+const leaf = { hardness: 0.2, opaque: false, sound: 'grass' };
+const rock = { hardness: 1.5, tool: 'pickaxe' };
+const soil = { hardness: 0.6, tool: 'shovel', sound: 'grass' };
+const glow = { emissive: true };
+const grassBlock = (id, key, name, kind) => def(id, key, name, [`grass_${kind}_top`, `grass_${kind}_side`, 'dirt'], soil);
+const plant = (id, key, name, props = {}) => def(id, key, name, key, {
+  solid: false, opaque: false, plant: true, hardness: 0.05, sound: 'grass', ...props,
+});
+
+def(19, 'cherry_log', 'Cherry Log', ['cherry_log_top', 'cherry_log', 'cherry_log_top'], wood);
+def(20, 'cherry_leaves', 'Cherry Blossom Leaves', 'cherry_leaves', leaf);
+def(21, 'blossom_leaves', 'White Blossom Leaves', 'blossom_leaves', leaf);
+def(22, 'leaves_orange', 'Orange Leaves', 'leaves_orange', leaf);
+def(23, 'leaves_red', 'Red Leaves', 'leaves_red', leaf);
+def(24, 'leaves_gold', 'Golden Leaves', 'leaves_gold', leaf);
+grassBlock(25, 'grass_cherry', 'Blossom Grass', 'cherry');
+grassBlock(26, 'grass_alpine', 'Alpine Grass', 'alpine');
+grassBlock(27, 'grass_autumn', 'Autumn Grass', 'autumn');
+grassBlock(28, 'grass_savanna', 'Savanna Grass', 'savanna');
+grassBlock(29, 'grass_jungle', 'Jungle Grass', 'jungle');
+grassBlock(30, 'grass_mystic', 'Mystic Grass', 'mystic');
+grassBlock(31, 'grass_mushroom', 'Mycelium Grass', 'mushroom');
+grassBlock(32, 'grass_swamp', 'Swamp Grass', 'swamp');
+grassBlock(33, 'grass_persian', 'Garden Grass', 'persian');
+grassBlock(34, 'grass_dragon', 'Dragon Moss Grass', 'dragon');
+grassBlock(35, 'grass_meadow', 'Meadow Grass', 'meadow');
+def(36, 'sandstone', 'Sandstone', 'sandstone', rock);
+def(37, 'red_sand', 'Red Sand', 'red_sand', { hardness: 0.5, tool: 'shovel', sound: 'sand' });
+def(38, 'red_sandstone', 'Red Sandstone', 'red_sandstone', rock);
+def(39, 'canyon_a', 'Banded Rock (orange)', 'canyon_a', rock);
+def(40, 'canyon_b', 'Banded Rock (tan)', 'canyon_b', rock);
+def(41, 'canyon_c', 'Banded Rock (umber)', 'canyon_c', rock);
+def(42, 'basalt', 'Basalt', 'basalt', { ...rock, hardness: 2 });
+def(43, 'ash', 'Volcanic Ash', 'ash', { hardness: 0.5, tool: 'shovel', sound: 'sand' });
+def(44, 'obsidian', 'Obsidian', 'obsidian', { ...rock, hardness: 6 });
+def(45, 'magma_rock', 'Magma Rock', 'magma_rock', { ...rock, hardness: 2, ...glow });
+// Lava is a liquid. Touching it sends the player back to the last safe spot (there is no health system yet).
+def(46, 'lava', 'Lava', 'lava', { solid: false, opaque: true, liquid: true, hardness: Infinity, sound: 'stone', emissive: true, hot: true });
+def(47, 'blue_ice', 'Blue Ice', 'blue_ice', { hardness: 1, tool: 'pickaxe', slippery: true });
+def(48, 'glacier_ice', 'Glacier Ice', 'glacier_ice', { hardness: 1, tool: 'pickaxe', slippery: true });
+def(49, 'crystal_blue', 'Blue Crystal', 'crystal_blue', { ...rock, opaque: false, ...glow });
+def(50, 'crystal_purple', 'Purple Crystal', 'crystal_purple', { ...rock, opaque: false, ...glow });
+def(51, 'crystal_teal', 'Turquoise Crystal', 'crystal_teal', { ...rock, opaque: false, ...glow });
+def(52, 'mushroom_stem', 'Mushroom Stem', 'mushroom_stem', { hardness: 0.6, tool: 'axe', sound: 'wood' });
+def(53, 'cap_purple', 'Glowing Purple Cap', 'cap_purple', { hardness: 0.6, tool: 'axe', sound: 'grass', ...glow });
+def(54, 'cap_blue', 'Glowing Blue Cap', 'cap_blue', { hardness: 0.6, tool: 'axe', sound: 'grass', ...glow });
+def(55, 'cap_red', 'Red Cap', 'cap_red', { hardness: 0.6, tool: 'axe', sound: 'grass' });
+def(56, 'moss', 'Moss', 'moss', soil);
+def(57, 'mud', 'Mud', 'mud', soil);
+def(58, 'marble', 'Marble', 'marble', rock);
+def(59, 'tile_turquoise', 'Turquoise Tile', 'tile_turquoise', rock);
+def(60, 'tile_blue', 'Blue Mosaic Tile', 'tile_blue', rock);
+def(61, 'palm_log', 'Palm Log', ['oak_log_top', 'palm_log', 'oak_log_top'], wood);
+def(62, 'palm_leaves', 'Palm Fronds', 'palm_leaves', leaf);
+def(63, 'acacia_log', 'Acacia Log', ['oak_log_top', 'acacia_log', 'oak_log_top'], wood);
+def(64, 'acacia_leaves', 'Acacia Leaves', 'acacia_leaves', leaf);
+def(65, 'jungle_log', 'Jungle Log', ['oak_log_top', 'jungle_log', 'oak_log_top'], wood);
+def(66, 'jungle_leaves', 'Jungle Leaves', 'jungle_leaves', leaf);
+def(67, 'swamp_leaves', 'Swamp Leaves', 'swamp_leaves', leaf);
+def(68, 'blue_leaves', 'Blue Leaves', 'blue_leaves', leaf);
+def(69, 'glow_leaves', 'Glowing Leaves', 'glow_leaves', { ...leaf, ...glow });
+def(70, 'cypress_leaves', 'Cypress Needles', 'cypress_leaves', leaf);
+def(71, 'snow_pine_leaves', 'Snowy Pine Needles', 'snow_pine_leaves', leaf);
+def(72, 'white_sand', 'White Sand', 'white_sand', { hardness: 0.5, tool: 'shovel', sound: 'sand' });
+def(73, 'coral_pink', 'Pink Coral', 'coral_pink', rock);
+def(74, 'coral_orange', 'Orange Coral', 'coral_orange', rock);
+def(75, 'coral_purple', 'Purple Coral', 'coral_purple', rock);
+def(76, 'dragon_stone', 'Dragon Stone', 'dragon_stone', rock);
+def(77, 'hay', 'Nest Straw', 'hay', { hardness: 0.4, sound: 'grass' });
+def(78, 'dragon_egg', 'Dragon Egg (rare)', 'dragon_egg', { hardness: 3, tool: 'pickaxe', emissive: true });
+def(79, 'cactus', 'Cactus', ['cactus_top', 'cactus_side', 'cactus_top'], { hardness: 0.4, sound: 'grass' });
+// Plants are drawn as two crossed quads, have no collision and break instantly.
+plant(80, 'tall_grass', 'Tall Grass'); plant(81, 'dry_grass', 'Dry Grass'); plant(82, 'grass_glow', 'Glow Grass', glow);
+plant(83, 'snow_grass', 'Frosted Grass'); plant(84, 'fern', 'Fern');
+plant(85, 'poppy', 'Poppy'); plant(86, 'daisy', 'Daisy'); plant(87, 'tulip', 'Tulip'); plant(88, 'lavender', 'Lavender');
+plant(89, 'bluebell', 'Bluebell'); plant(90, 'cornflower', 'Cornflower'); plant(91, 'sunflower', 'Sunflower');
+plant(92, 'lily', 'Lily'); plant(93, 'rose', 'Rose'); plant(94, 'cherry_flower', 'Cherry Petals Flower');
+plant(95, 'alpine_flower', 'Alpine Flower'); plant(96, 'tropical_flower', 'Tropical Flower');
+plant(97, 'glow_flower', 'Glow Flower', glow); plant(98, 'fire_flower', 'Fire Flower', glow);
+plant(99, 'mushroom_red', 'Red Mushroom'); plant(100, 'mushroom_glow', 'Glow Mushroom', glow);
+plant(101, 'dead_bush', 'Dead Bush'); plant(102, 'reed', 'Reeds'); plant(103, 'vine', 'Vine');
+plant(104, 'crystal_sprout', 'Crystal Sprout', glow); plant(105, 'bush', 'Bush');
+
 export const BLOCKS = Object.freeze(list);
 export const ID = Object.freeze(Object.fromEntries(list.map((b) => [b.key, b.id])));

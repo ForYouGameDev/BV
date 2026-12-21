@@ -50,6 +50,7 @@ export function createWeather({ seed = 'blockverse', auto = true, autoTornado = 
   let windDir = rng() * TAU, windFrom = windDir, windTo = windDir, time = 0;
   let autoOn = auto, autoTimer = 240 + rng() * 240, lightningTimer = 8;
   const overrides = {};
+  let bias = null;           // optional (name) => weight multiplier, set by the biome system
   const events = [];
   let values = { ...raw, windDir };
 
@@ -68,7 +69,7 @@ export function createWeather({ seed = 'blockverse', auto = true, autoTornado = 
     const table = { ...(NEXT[type] ?? NEXT.clear) };
     if (hours >= 4.5 && hours <= 8.5 && type !== 'mist') table.mist = 2;
     if (autoTornado && type === 'thunderstorm') table.tornado = 1.2;
-    const entries = Object.entries(table).filter(([k]) => k !== 'tornado' || autoTornado);
+    const entries = Object.entries(table).filter(([k]) => k !== 'tornado' || autoTornado).map(([k, w]) => [k, w * (bias ? Math.max(0.02, bias(k)) : 1)]);
     let roll = rng() * entries.reduce((s, [, w]) => s + w, 0);
     for (const [name, w] of entries) { roll -= w; if (roll <= 0) return name; }
     return entries[0][0];
@@ -95,6 +96,8 @@ export function createWeather({ seed = 'blockverse', auto = true, autoTornado = 
     setIntensity(amount) { begin(target, clamp01(amount), Math.min(duration, 3)); },
     setDuration(seconds) { duration = Math.max(0.05, seconds); },
     setAuto(on) { autoOn = Boolean(on); },
+    /** fn(name) multiplies how likely each preset is in automatic weather (null removes it). */
+    setBias(fn) { bias = typeof fn === 'function' ? fn : null; },
     setAutoTornado(on) { autoTornado = Boolean(on); },
     override(key, value) {
       if (value === null || value === undefined) delete overrides[key];

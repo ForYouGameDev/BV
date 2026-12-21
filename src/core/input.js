@@ -13,6 +13,7 @@ export function createDesktopInput(canvas, actions) {
     if (e.code === 'Space') e.preventDefault();
     if (e.code === 'KeyF' && !e.repeat) actions.toggleFly();
     if (e.code === 'KeyE' && !e.repeat) actions.interact();
+    if (e.code === 'KeyM' && !e.repeat) actions.map?.();
     if (e.code === 'KeyT' && !e.repeat) actions.togglePanel();
   });
   addEventListener('keyup', (e) => keys.delete(e.code));

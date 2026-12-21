@@ -55,7 +55,7 @@ export function meshChunk(getChunk) {
   for (let c = 0; c < LAYER; c++) {
     for (let y = HEIGHT - 1; y >= 0; y--) {
       const id = vol[c + (y + 1) * LAYER];
-      if (id !== ID.air && id !== ID.water && id !== ID.glass) { top[c] = y; break; }
+      if (id !== ID.air && id !== ID.water && id !== ID.glass && !BLOCKS[id].plant) { top[c] = y; break; }
     }
   }
   const skyLight = (x, y, z) => {
@@ -70,6 +70,7 @@ export function meshChunk(getChunk) {
         const id = vol[at(x, y, z)];
         if (id === ID.air) continue;
         const block = BLOCKS[id];
+        if (block.plant) continue;   // crossed-quad plants have their own mesh part
         const out = id === ID.water ? water : solid;
         const lowered = id === ID.water && vol[at(x, y + 1, z)] !== ID.water;
 
@@ -83,7 +84,7 @@ export function meshChunk(getChunk) {
 
           const tile = tileIndex(block.tex[face.tex]);
           const col = tile % COLUMNS, row = Math.floor(tile / COLUMNS);
-          const light = face.shade * skyLight(ax, ay, az);
+          const light = block.emissive ? 2 : face.shade * skyLight(ax, ay, az);
           const base = out.position.length / 3;
           const ao = [];
 
@@ -99,9 +100,9 @@ export function meshChunk(getChunk) {
             const s1 = occludes(ax + su[0], ay + su[1], az + su[2]);
             const s2 = occludes(ax + sv[0], ay + sv[1], az + sv[2]);
             const sc = occludes(ax + su[0] + sv[0], ay + su[1] + sv[1], az + su[2] + sv[2]);
-            const level = id === ID.water ? 3 : s1 && s2 ? 0 : 3 - s1 - s2 - sc;
+            const level = id === ID.water || block.emissive ? 3 : s1 && s2 ? 0 : 3 - s1 - s2 - sc;
             ao.push(level);
-            const shade = light * AO[level];
+            const shade = block.emissive ? 2 : light * AO[level];
             out.color.push(shade, shade, shade);
           }
           // Split the quad along the diagonal that interpolates AO evenly.

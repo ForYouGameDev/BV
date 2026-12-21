@@ -4,15 +4,16 @@
  *   cloud   0-3  cloud layers and detail        weather  0-3  rain/snow/wind particle budget
  *   density 0.2-2 extra particle multiplier     scale    0.5-2 render resolution multiplier
  *   radius  2-10  view distance in chunks
+ *   veg     1-8   plant draw distance in chunks    vegAnim 0/1  plants sway and bend
  */
 export const PRESETS = {
-  'VERY LOW': { cloud: 0, weather: 0, density: 0.4, scale: 0.6, radius: 2 },
-  LOW: { cloud: 0, weather: 0, density: 0.6, scale: 0.75, radius: 3 },
-  MEDIUM: { cloud: 1, weather: 1, density: 1, scale: 1, radius: 4 },
-  HIGH: { cloud: 2, weather: 2, density: 1, scale: 1.25, radius: 6 },
-  ULTRA: { cloud: 3, weather: 3, density: 1.3, scale: 1.5, radius: 8 },
+  'VERY LOW': { cloud: 0, weather: 0, density: 0.4, scale: 0.6, radius: 2, veg: 1, vegAnim: 0 },
+  LOW: { cloud: 0, weather: 0, density: 0.6, scale: 0.75, radius: 3, veg: 2, vegAnim: 0 },
+  MEDIUM: { cloud: 1, weather: 1, density: 1, scale: 1, radius: 4, veg: 3, vegAnim: 1 },
+  HIGH: { cloud: 2, weather: 2, density: 1, scale: 1.25, radius: 6, veg: 5, vegAnim: 1 },
+  ULTRA: { cloud: 3, weather: 3, density: 1.3, scale: 1.5, radius: 8, veg: 7, vegAnim: 1 },
 };
-const LIMITS = { cloud: [0, 3, 1], weather: [0, 3, 1], density: [0.2, 2, 0], scale: [0.5, 2, 0], radius: [2, 10, 1] };
+const LIMITS = { cloud: [0, 3, 1], weather: [0, 3, 1], density: [0.2, 2, 0], scale: [0.5, 2, 0], radius: [2, 10, 1], veg: [1, 8, 1], vegAnim: [0, 1, 1] };
 
 function clean(raw) {
   const out = {};
@@ -45,6 +46,7 @@ export function createQuality(storage, coarse = false) {
     out.scale = Math.min(LIMITS.scale[1], Math.max(0.4, base.scale * mod.scale));
     out.radius = Math.max(LIMITS.radius[0], Math.min(base.radius, base.radius - mod.radius));
     out.density = Math.max(LIMITS.density[0], base.density * mod.density);
+    out.veg = Math.max(1, Math.min(base.veg, out.radius));
     return out;
   };
   const refresh = () => { effective = compute(); };

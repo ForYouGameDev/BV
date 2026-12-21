@@ -10,7 +10,7 @@ import { CATALOG, GROUPS } from '../audio/catalog.js';
 const pad = (n) => String(Math.floor(n)).padStart(2, '0');
 const clock = (h) => `${pad(h)}:${pad((h % 1) * 60)}`;
 
-export function createTestPanel({ root, getEnv, getSession, quality, ambience, sound, getStats, actions, getDragons, testSound, getSpace, perfTools }) {
+export function createTestPanel({ root, getEnv, getSession, quality, ambience, sound, getStats, actions, getDragons, testSound, getSpace, perfTools, biomeTools }) {
   const syncs = [];       // functions that refresh controls from the game state
   let open = false, timer = 0;
 
@@ -195,6 +195,17 @@ export function createTestPanel({ root, getEnv, getSession, quality, ambience, s
     readout(b, 'Scheduler', () => scheduler.stats().jobs.map((j) => `${j.name} ${j.runs}`).join(' · '));
     readout(b, 'Save', () => { const st = getSave()?.stats(); return st ? `${st.enabled ? 'on' : 'OFF'} · ${st.dirty} waiting · ${st.savedChunks} chunks written${st.failed ? ' · FAILING' : ''}` : '–'; });
     readout(b, 'Frame time', () => { const s = dashboard.last(); return s ? `${s.avgMs.toFixed(1)} ms avg · ${s.low1.toFixed(0)} FPS 1% low` : 'open the overlay'; });
+  });
+
+  section('Biomes (explore)', (b) => {
+    const { getBiomes, list, teleport, getDiscovery, getParticles } = biomeTools;
+    readout(b, 'You are in', () => { const m = getBiomes(); return m ? `${m.current.name}${m.underground ? ' (cavern)' : ''}` : '-'; });
+    readout(b, 'Climate', () => { const c = getBiomes()?.climate; return c ? `temperature ${c.t.toFixed(2)} · moisture ${c.m.toFixed(2)} · mountains ${c.h?.toFixed?.(2) ?? '-'}` : '-'; });
+    readout(b, 'Found', () => { const s = getDiscovery()?.stats(); return s ? `${s.found}/${s.total} biomes · ${s.cells} map cells · ${s.kmWalked.toFixed(1)} km` : '-'; });
+    readout(b, 'Ambient particles', () => { const s = getParticles()?.stats(); return s ? `${s.kind} · ${s.active}/${s.max}` : '-'; });
+    b.append(el('div', 'tp-note', 'Teleport searches the world for the nearest place of that biome (max ~2.5 km). Takes a moment.'));
+    const g = group(b);
+    for (const bi of list) button(g, bi.name, () => teleport(bi.id));
   });
 
   section('Audio', (b) => {

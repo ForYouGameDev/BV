@@ -42,6 +42,9 @@ export function createEnvironment({ scene, camera, renderer, streamer, sound, am
   let lastDrift = { x: 0, y: 0, z: 0 }, tornadoDistance = Infinity;
   const tint = [1, 1, 1], fogColor = [0.7, 0.8, 0.95], viewFogColor = [0.7, 0.8, 0.95], fwd = new THREE.Vector3();
   const viewFog = { near: 40, far: 90 };
+  // Set by the biome system: fog colour tint, how strongly it applies, a distance multiplier and extra low mist.
+  let biomeAudio = null;
+  const atmosphere = { color: [1, 1, 1], mix: 0, farScale: 1, mist: 0 };
 
   function applyQuality(next) {
     const old = q;
@@ -120,6 +123,10 @@ export function createEnvironment({ scene, camera, renderer, streamer, sound, am
     const horizon = mixV(state.horizon, greyOf(state.horizon, [1, 1.02, 1.08]), grey * 0.9).map((c) => c * (1 - 0.35 * w.dark));
     const fogBlend = clamp(w.fog * 0.5 + w.groundFog * 0.15);
     mixV(horizon, greyOf(horizon, [1.05, 1.07, 1.1]).map((c) => c * 1.05), fogBlend).forEach((c, i) => { fogColor[i] = c; });
+    if (atmosphere.mix > 0.001) {   // biome haze: tinted by the time of day and fading in heavy storms
+      const dayK = 0.28 + 0.72 * state.day, k = atmosphere.mix * (1 - 0.5 * w.dark);
+      for (let i = 0; i < 3; i++) fogColor[i] += (atmosphere.color[i] * dayK - fogColor[i]) * k;
+    }
 
     // Lightning light and approximate sunlight breaking through moving clouds.
     flash = lightning.update(dt);
@@ -133,7 +140,7 @@ export function createEnvironment({ scene, camera, renderer, streamer, sound, am
 
     // Fog: distance fog thickens with weather; low mist hugs the ground.
     const view = quality.values.radius * CHUNK, f = clamp(w.fog);
-    viewFog.far = Math.max(22, view * 0.98 * (1 - 0.78 * f ** 0.8));
+    viewFog.far = Math.max(22, view * 0.98 * (1 - 0.78 * f ** 0.8) * atmosphere.farScale);
     viewFog.near = viewFog.far * (0.55 - 0.5 * f);
     // Looking toward the sun the haze is warmer and brighter, exactly like the sky just above the horizon.
     camera.getWorldDirection(fwd);
@@ -147,7 +154,7 @@ export function createEnvironment({ scene, camera, renderer, streamer, sound, am
     scene.fog.near = viewFog.near; scene.fog.far = viewFog.far;
     scene.background.copy(scene.fog.color);
     groundRef += (player.pos.y - groundRef) * Math.min(1, dt * 0.8);
-    streamer.fogUniforms.uGroundFog.value = w.groundFog;
+    streamer.fogUniforms.uGroundFog.value = Math.max(w.groundFog, atmosphere.mist);
     streamer.fogUniforms.uFogTop.value = groundRef + 14;
 
     // Wind in metres per second, plus the extra push from a nearby tornado.
@@ -202,13 +209,14 @@ export function createEnvironment({ scene, camera, renderer, streamer, sound, am
     ambience.update(dt, {
       rain: w.rain, snow: w.snow, windSpeed: w.wind + (tornado ? 14 * tornadoLevel : 0), tornado: tornadoLevel,
       birds: state.day * (1 - clamp(w.rain * 2)) * (1 - w.fog * 0.5), night: state.night * (1 - w.rain * 0.4),
-      storm: Math.max(w.lightning, w.tornado), shelter,
+      storm: Math.max(w.lightning, w.tornado), shelter, biome: biomeAudio,
     });
     return drift;
   }
 
   const api = {
-    clock, settings, weather,
+    clock, settings, weather, atmosphere,
+    setBiomeAudio(levels) { biomeAudio = levels; },
     get state() { return state; },
     get flash() { return flash; },
     get wet() { return wet; },

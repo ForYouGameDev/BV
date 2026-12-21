@@ -1,5 +1,5 @@
 /** First-person movement: walking, sprinting, crouching, jumping, swimming. */
-import { ID } from '../blocks/registry.js';
+import { BLOCKS, ID } from '../blocks/registry.js';
 import { collides, moveAndCollide } from './physics.js';
 
 const SPEED = { walk: 4.3, sprint: 6.4, crouch: 1.6 };
@@ -46,7 +46,9 @@ export function updatePlayer(player, input, voxels, dt) {
   const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
   const targetX = (-sin * input.forward + cos * input.strafe) / length * speed;
   const targetZ = (-cos * input.forward - sin * input.strafe) / length * speed;
-  const grip = Math.min(1, dt * (player.flying ? 6 : player.onGround ? 14 : 5));
+  // Ice is slippery: you keep your speed and turn slowly.
+  const slick = player.onGround && !player.flying && BLOCKS[voxels.get(Math.floor(pos.x), Math.floor(pos.y - 0.05), Math.floor(pos.z))]?.slippery;
+  const grip = Math.min(1, dt * (player.flying ? 6 : slick ? 1.4 : player.onGround ? 14 : 5));
   vel.x += (targetX - vel.x) * grip;
   vel.z += (targetZ - vel.z) * grip;
 

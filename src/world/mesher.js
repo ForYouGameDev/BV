@@ -12,6 +12,7 @@
  */
 import { CHUNK, HEIGHT } from '../core/config.js';
 import { BLOCKS, ID } from '../blocks/registry.js';
+import { hash2 } from '../core/noise.js';
 import { tileIndex, COLUMNS } from '../blocks/atlas.js';
 
 const W = CHUNK + 2;
@@ -33,7 +34,9 @@ const FACE_AXES = FACES.map((f) => ({ a: AXIS(f.n), ua: AXIS(f.u), va: AXIS(f.v)
 const CORNERS = [[0, 0], [1, 0], [1, 1], [0, 1]];
 const AO = [0.48, 0.66, 0.83, 1];
 const OPAQUE = new Uint8Array(BLOCKS.length);
-BLOCKS.forEach((b, i) => { OPAQUE[i] = b.opaque ? 1 : 0; });
+const PLANT = new Uint8Array(BLOCKS.length), EMIT = new Uint8Array(BLOCKS.length);
+BLOCKS.forEach((b, i) => { OPAQUE[i] = b.opaque ? 1 : 0; PLANT[i] = b.plant ? 1 : 0; EMIT[i] = b.emissive ? 1 : 0; });
+const GLOW = 2; // a vertex colour of 2 tells the shader "light-emitting": it ignores day/night dimming
 
 /** Copies a chunk plus a one-block border from its eight neighbours. */
 function padded(getChunk) {
@@ -50,6 +53,7 @@ function padded(getChunk) {
   return vol;
 }
 
+export const MESH_PARTS = ['solid', 'water', 'plant'];
 const emptyBuffers = () => ({ position: [], uv: [], tile: [], color: [], index: [] });
 const finish = (b) => ({
   position: new Float32Array(b.position),
@@ -70,13 +74,13 @@ const mShade = new Float32Array(MASK * 4), mAo = new Uint8Array(MASK * 4), mUsed
  */
 export function meshChunk(getChunk, { greedy = true } = {}) {
   const vol = padded(getChunk);
-  const solid = emptyBuffers(), water = emptyBuffers();
+  const solid = emptyBuffers(), water = emptyBuffers(), plant = emptyBuffers();
 
   const top = new Int16Array(LAYER).fill(-1);
   for (let c = 0; c < LAYER; c++) {
     for (let y = HEIGHT - 1; y >= 0; y--) {
       const id = vol[c + (y + 1) * LAYER];
-      if (id !== ID.air && id !== ID.water && id !== ID.glass) { top[c] = y; break; }
+      if (id !== ID.air && id !== ID.water && id !== ID.glass && !PLANT[id]) { top[c] = y; break; }
     }
   }
   const skyLight = (x, y, z) => {
@@ -121,7 +125,8 @@ export function meshChunk(getChunk, { greedy = true } = {}) {
           cell[a] = s; cell[ua] = i; cell[va] = j;
           const x = cell[0], y = cell[1], z = cell[2];
           const id = vol[at(x, y, z)];
-          if (id === ID.air) continue;
+          if (id === ID.air || PLANT[id]) continue;
+          const em = EMIT[id];
           const ax = x + nx, ay = y + ny, az = z + nz;
           if (ay < 0) continue;
           const other = vol[at(ax, ay, az)];
@@ -130,7 +135,7 @@ export function meshChunk(getChunk, { greedy = true } = {}) {
           if (other === id && !OPAQUE[id]) continue;
           if (OPAQUE[other] && !(lowered && ny === 1)) continue;
 
-          const light = face.shade * skyLight(ax, ay, az);
+          const light = em ? GLOW : face.shade * skyLight(ax, ay, az);
           let flat = 1;
           for (let k = 0; k < 4; k++) {
             const cu = CORNERS[k][0], cv = CORNERS[k][1];
@@ -139,9 +144,9 @@ export function meshChunk(getChunk, { greedy = true } = {}) {
             const s1 = occludes(ax + su0, ay + su1, az + su2);
             const s2 = occludes(ax + sv0, ay + sv1, az + sv2);
             const sc = occludes(ax + su0 + sv0, ay + su1 + sv1, az + su2 + sv2);
-            const level = isWater ? 3 : s1 && s2 ? 0 : 3 - s1 - s2 - sc;
+            const level = isWater || em ? 3 : s1 && s2 ? 0 : 3 - s1 - s2 - sc;
             mAo[m * 4 + k] = level;
-            mShade[m * 4 + k] = light * AO[level];
+            mShade[m * 4 + k] = em ? GLOW : light * AO[level];
             if (k && mShade[m * 4 + k] !== mShade[m * 4]) flat = 0;
           }
           mTile[m] = tileIndex(BLOCKS[id].tex[face.tex]);
@@ -174,5 +179,30 @@ export function meshChunk(getChunk, { greedy = true } = {}) {
       }
     }
   }
-  return { solid: finish(solid), water: finish(water) };
+
+  // Plants: two crossed quads per block, slightly jittered so fields do not look like a grid.
+  for (let z = 0; z < CHUNK; z++) {
+    for (let x = 0; x < CHUNK; x++) {
+      for (let y = HEIGHT - 1; y >= 0; y--) {
+        const id = vol[at(x, y, z)];
+        if (!PLANT[id]) continue;
+        const r1 = hash2(11, x * 31 + y, z), r2 = hash2(23, x, z * 17 + y), r3 = hash2(37, x + y * 5, z);
+        const ox = (r1 - 0.5) * 0.3, oz = (r2 - 0.5) * 0.3;
+        const tall = BLOCKS[id].key === 'tall_grass' || BLOCKS[id].key === 'dry_grass' || BLOCKS[id].key === 'grass_glow' ? 0.7 + r3 * 0.3 : 1;
+        const tile = tileIndex(BLOCKS[id].tex[1]), col = tile % COLUMNS, row = Math.floor(tile / COLUMNS);
+        const c = EMIT[id] ? GLOW : Math.min(1, skyLight(x, y, z)) * 1.05;
+        for (const diag of [0, 1]) {
+          const base = plant.position.length / 3;
+          const [ax, az, bx, bz] = diag ? [0.88, 0.12, 0.12, 0.88] : [0.12, 0.12, 0.88, 0.88];
+          const corners = [[ax, 0, az, 0, 0], [bx, 0, bz, 1, 0], [bx, tall, bz, 1, 1], [ax, tall, az, 0, 1]];
+          for (const [px, py, pz, u, v] of corners) {
+            plant.position.push(x + px + ox, y + py, z + pz + oz);
+            plant.uv.push(u, v); plant.tile.push(col, row); plant.color.push(c, c, c);
+          }
+          plant.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        }
+      }
+    }
+  }
+  return { solid: finish(solid), water: finish(water), plant: finish(plant) };
 }

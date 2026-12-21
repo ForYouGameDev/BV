@@ -81,6 +81,9 @@ npx playwright install chromium && npm run test:browser
 ## Sounds (3D + echo)
 Put your files in `assets/sounds/` (`.ogg`, `.mp3` or `.wav`). Names and fallbacks are in `assets/sounds/README.txt`; `npm run sounds` regenerates it. Variants: `name_1.ogg`, `name_2.ogg`. Use mono, dry files for 3D sounds; the game adds echo itself. Press T in game, section "Sound effects", to test each sound (a dot marks loaded files).
 
+## Biomes (new)
+20 biomes with blended borders, vegetation, per-biome fog, particles and sound. M opens the biome map (visited places only). The developer panel (T) has teleport buttons. See docs/BIOMES.md.
+
 ## Performance
 - Settings: pause menu > Performance (auto optimization, adaptive resolution, battery saver, FPS target, entity distance, background sim). Manual quality choices are never overwritten by AUTO.
 - Overlay/graph: T panel > Performance (developer).

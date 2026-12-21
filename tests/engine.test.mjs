@@ -60,7 +60,9 @@ test('terrain has bedrock, water, caves, trees, mountains and varied surfaces', 
       low = Math.min(low, h); high = Math.max(high, h);
     }
   }
-  for (const k of ['grass', 'dirt', 'stone', 'sand', 'water', 'leaves', 'oak_log']) assert.ok(seen.has(ID[k]), k);
+  for (const k of ['dirt', 'stone', 'sand', 'water', 'oak_log']) assert.ok(seen.has(ID[k]), k);
+  assert.ok(['grass', 'grass_meadow', 'grass_cherry', 'grass_autumn'].some((k) => seen.has(ID[k])), 'a grass block');
+  assert.ok([...seen].some((i) => BLOCKS[i].name.includes('Leaves')), 'leaves');
   assert.ok(caveAir > 0, 'caves');
   assert.ok(low < SEA && high > 70, `heights ${low}..${high}`);
 });

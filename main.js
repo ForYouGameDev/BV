@@ -28,6 +28,11 @@ import { createEnvironment } from './src/environment/environment.js';
 import { createTestPanel } from './src/ui/testpanel.js';
 import { createDragons } from './src/dragons/dragons.js';
 import { MATERIALS, CATALOG } from './src/audio/catalog.js';
+import { BIOMES } from './src/world/biomes/registry.js';
+import { createBiomeManager } from './src/world/biomes/manager.js';
+import { createDiscovery } from './src/world/biomes/discovery.js';
+import { createBiomeParticles } from './src/environment/biomeparticles.js';
+import { createBiomeMap } from './src/ui/biomemap.js';
 import { analyzeSpace } from './src/audio/space.js';
 
 const $ = (id) => document.getElementById(id);
@@ -118,6 +123,9 @@ let stride = 0, wasGround = true, inWater = false, env = null, dragons = null, l
 
 const hud = createHud({ hotbar: $('hotbar'), toast: $('toast'), debug: $('debug') }, atlasCanvas);
 let session = null;    // { voxels, pool, streamer, player, seed }
+let safeTimer = 0;
+let biomes = null, particles = null, discovery = null, biomeMap = null, plantTime = 0, safeSpot = null;
+const SEA_LEVEL = 32;
 let state = 'menu';    // menu | loading | playing | paused
 let radius = quality.values.radius;
 let breakWait = 0, placeWait = 0;
@@ -190,9 +198,16 @@ const actions = {
   },
   pause: () => { if (state === 'playing' && !panel.isOpen()) setState('paused'); },
   escape: () => {
+    if (biomeMap?.isOpen) { biomeMap.close(); return; }
     if (panel.isOpen()) panel.close();
     else if (state === 'playing') setState('paused');
     else if (state === 'paused') { setState('playing'); if (matchMedia('(pointer: fine)').matches) canvas.requestPointerLock?.(); }
+  },
+  map: () => {
+    if (!session?.player) return;
+    if (biomeMap.isOpen) { biomeMap.close(); return; }
+    if (state === 'playing') { setState('paused'); if (document.pointerLockElement) document.exitPointerLock(); }
+    if (state === 'paused') biomeMap.open(session.player);
   },
   toggleFly: () => { if (state === 'playing' && !dragons?.mounted) setFly(!session.player.flying); },
   interact: () => {
@@ -233,6 +248,18 @@ const panel = createTestPanel({
   actions: { setFly, groundPlayer },
   getDragons: () => dragons,
   getSpace: () => lastSpace,
+  biomeTools: {
+    getBiomes: () => biomes, getDiscovery: () => discovery, getParticles: () => particles,
+    list: BIOMES.map((b) => ({ id: b.id, name: b.name })),
+    teleport: (id) => {
+      const p = session?.player, g = session?.generator; if (!p || !g) return;
+      const hit = g.findBiome(id, p.pos.x, p.pos.z, 2500, 48);
+      if (!hit) { hud.message('No such biome found within 2.5 km'); return; }
+      p.pos.x = hit.x; p.pos.y = hit.y + 1; p.pos.z = hit.z; p.vel.x = p.vel.y = p.vel.z = 0;
+      biomes?.snap(hit.x, hit.y, hit.z); safeSpot = { x: hit.x, y: hit.y + 1, z: hit.z };
+      hud.message(`Teleported: ${BIOMES.find((b) => b.id === id).name}`, 2000);
+    },
+  },
   perfTools: { perf, profiler, adaptive, scheduler, dashboard, applyPerf, getSave: () => session?.save, getDragons: () => dragons },
   testSound: (name) => {
     const p = session?.player; if (!p) return sound.play(name);
@@ -242,7 +269,13 @@ const panel = createTestPanel({
     else sound.play(name);
   },
 });
-quality.onChange(() => { applyScale(); applyRadius(quality.values.radius); });
+quality.onChange(() => { applyScale(); applyRadius(quality.values.radius); applyVegetation(); });
+
+function applyVegetation() {
+  const q = quality.values;
+  session?.streamer.setVegetation({ radius: q.veg, bend: q.vegAnim ? 1 : 0, wind: q.vegAnim ? 0.12 : 0 });
+  particles?.setBudget(Math.min(2, (q.density ?? 1) * (1 - 0 )));
+}
 
 function applyRadius(value) {
   radius = Math.max(RENDER_DISTANCE.min, Math.min(RENDER_DISTANCE.max, value));
@@ -254,6 +287,7 @@ function applyRadius(value) {
 }
 
 function quit() {
+  discovery?.flush(); particles?.dispose(); particles = null; biomes = null; biomeMap?.close();
   dragons?.dispose(); dragons = null; env?.dispose(); env = null;
   panel?.close();
   session?.save.close();
@@ -277,6 +311,9 @@ function start() {
   setState('loading');
 
   const voxels = createVoxels();
+  const generator = createGenerator(seed);
+  const worldId = `${seed}#biomes1`;   // new terrain: older saved edits belong to the old world shape, so they are kept but not applied
+  discovery = createDiscovery({ storage, world: worldId });
   const init = { type: 'init', seed };
   let inlineReady = false;
   const pool = createWorkerPool({
@@ -297,12 +334,18 @@ function start() {
       dragons = createDragons({ scene, camera, voxels });
       dragons.setViewDistance(perf.values.entityDistance);
       env = createEnvironment({ scene, camera, renderer, streamer, sound, ambience, seed, quality, heightAt });
+      biomes = createBiomeManager({ generator, discovery, hud, atmosphere: env.atmosphere });
+      env.setBiomeAudio(biomes.audio);
+      env.weather.setBias((n) => biomes.weatherBias(n));
+      particles = createBiomeParticles(scene);
+      applyVegetation();
+      biomes.snap(session.player.pos.x, session.player.pos.y, session.player.pos.z);
+      safeSpot = { x: session.player.pos.x, y: session.player.pos.y, z: session.player.pos.z };
       if (saved?.env) { try { env.restore(saved.env); } catch { /* old or damaged clock data: start fresh */ } }
     },
   });
   const streamer = createStreamer({ scene, voxels, pool, atlas });
   streamer.setBudget(perf.values.chunkBudget);
-  const generator = createGenerator(seed);
   const heightAt = (x, z) => generator.heightAt(x, z);
 
   // First launch only: time this device and pick a starting profile. Players who already chose
@@ -320,7 +363,7 @@ function start() {
   }
 
   const save = createWorldSave({
-    world: seed, voxels,
+    world: worldId, voxels,
     getMeta: () => {
       const p = session?.player;
       return { player: p ? { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: p.pitch } : null, env: env ? env.serialize() : null };
@@ -328,7 +371,7 @@ function start() {
     onStatus: (st) => hud.message(st.ok ? 'Saved again' : st.message),
   });
   voxels.onEdit(() => { editStamp++; });
-  session = { voxels, pool, streamer, player: null, seed, heightAt, save };
+  session = { voxels, pool, streamer, player: null, seed, heightAt, save, generator };
   applyRadius(radius);
   // Saved block changes must be known before any chunk is built, so read the save first.
   save.load()
@@ -387,6 +430,16 @@ renderer.setAnimationLoop((now) => {
   profiler.begin('env');
   player.drift = env.update(dt, player, voxels);
   profiler.end('env');
+  if (biomes) {
+    profiler.begin('biomes');
+    biomes.update(dt, player, { night: env.state.night });
+    const w = env.weather.values, windX = Math.cos(w.windDir) * w.wind, windZ = Math.sin(w.windDir) * w.wind;
+    particles.update(dt, { camera, kind: biomes.particleKind, night: env.state.night, windX, windZ, pxScale: (renderer.domElement.height / 2) / Math.tan(camera.fov * Math.PI / 360), enabled: quality.values.vegAnim > 0 || quality.values.density > 0 });
+    plantTime += dt;
+    if (quality.values.vegAnim) { streamer.setVegetation({ wind: Math.max(0, Math.min(0.4, 0.06 + w.wind * 0.012)) }); streamer.animatePlants(plantTime, player.pos.x, player.pos.y, player.pos.z); }
+    biomeMap?.update(player);
+    profiler.end('biomes');
+  }
   dragons.setTint(...env.tint);
   if (state === 'loading' && streamer.stats().meshes >= 9) { setState('playing'); profiler.reset(); playingSince = now; }
 
@@ -412,6 +465,14 @@ renderer.setAnimationLoop((now) => {
     if (inLiquid !== inWater) {
       inWater = inLiquid;
       if (inWater) { sound.play('splash'); sound.loop('water', 0.5); } else sound.stop('water');
+    }
+    {
+      const fx = Math.floor(player.pos.x), fz = Math.floor(player.pos.z);
+      const hot = BLOCKS[voxels.get(fx, Math.floor(player.pos.y + 0.2), fz)].hot || BLOCKS[voxels.get(fx, Math.floor(player.pos.y + 1.4), fz)].hot;
+      if (hot && safeSpot) {
+        Object.assign(player.pos, safeSpot); player.vel.x = player.vel.y = player.vel.z = 0;
+        hud.message('The lava burned you: back to your last safe spot', 2500); sound.play('splash', 0.4);
+      } else if (player.onGround && !inLiquid) { safeTimer += dt; if (safeTimer > 0.6) { safeTimer = 0; const under = BLOCKS[voxels.get(fx, Math.floor(player.pos.y - 0.5), fz)]; if (!under.hot) safeSpot = { x: player.pos.x, y: player.pos.y + 0.1, z: player.pos.z }; } }
     }
     swimTimer -= dt;
     if (inWater && swimTimer <= 0 && Math.hypot(player.vel.x, player.vel.z) > 1) { sound.play('swim'); swimTimer = 0.85; }
@@ -470,7 +531,8 @@ renderer.setAnimationLoop((now) => {
     const p = player.pos;
     fps = Math.round(frames / fpsTime);
     const warn = env.tornado && env.tornadoDistance < 260 ? `  ⚠ TORNADO ${Math.round(env.tornadoDistance)} m` : '';
-    hud.setDebug(`${fps} FPS · ${p.x.toFixed(0)}, ${p.y.toFixed(0)}, ${p.z.toFixed(0)} · ${streamer.stats().meshes} chunks · seed ${session.seed}${warn}`);
+    const bi = biomes, cl = bi?.climate, bdbg = bi ? ` · ${bi.current.name} · ${cl ? `t ${cl.t.toFixed(2)} m ${cl.m.toFixed(2)}` : ''} · alt ${Math.round(p.y - SEA_LEVEL)}${bi.underground ? ' · cavern' : ''}` : '';
+    hud.setDebug(`${fps} FPS · ${p.x.toFixed(0)}, ${p.y.toFixed(0)}, ${p.z.toFixed(0)} · ${streamer.stats().meshes} chunks · seed ${session.seed}${bdbg}${warn}`);
     frames = 0;
     fpsTime = 0;
   }
@@ -493,7 +555,11 @@ $('start').addEventListener('submit', (e) => {
   start();
   if (matchMedia('(pointer: fine)').matches) canvas.requestPointerLock?.();
 });
+biomeMap = createBiomeMap({ root: $('biomemap'), canvas: $('biomemap-canvas'), listEl: $('biomemap-list'), getDiscovery: () => discovery });
+$('open-map').addEventListener('click', () => { if (session?.player) biomeMap.open(session.player); });
+$('biomemap-close').addEventListener('click', () => biomeMap.close());
 $('resume').addEventListener('click', () => {
+  biomeMap.close();
   setState('playing');
   if (matchMedia('(pointer: fine)').matches) canvas.requestPointerLock?.();
 });
@@ -575,5 +641,5 @@ $('intro').addEventListener('click', () => $('intro').remove());
 
 // Read-only hook for the automated browser test (tests/smoke.mjs).
 if (new URLSearchParams(location.search).has('test')) {
-  globalThis.__blockverse = () => ({ state, session, sound, env, dragons, ambience, space: () => lastSpace, quality, panel, renderer, scene, camera, block: hud.current(), perf, profiler, adaptive, scheduler, dashboard, contextLost: () => contextLost });
+  globalThis.__blockverse = () => ({ state, session, sound, env, dragons, ambience, biomes: () => biomes, discovery: () => discovery, particles: () => particles, generator: () => session && session.generator, space: () => lastSpace, quality, panel, renderer, scene, camera, block: hud.current(), perf, profiler, adaptive, scheduler, dashboard, contextLost: () => contextLost });
 }

@@ -55,9 +55,19 @@
         <button id="p-restore" type="button">Restore recommended</button>
         <small id="p-note"></small>
       </details>
+      <button id="open-map" type="button">Biome map (M)</button>
       <button id="resume" class="primary">Resume</button>
       <button id="quit">Main menu</button>
       <small id="save-note">Your building is saved on this device automatically.</small>
+    </div>
+  </section>
+
+  <section id="biomemap" hidden>
+    <div class="panel wide">
+      <h2>Biome map</h2>
+      <canvas id="biomemap-canvas" width="440" height="440"></canvas>
+      <div id="biomemap-list"></div>
+      <button id="biomemap-close" class="primary" type="button">Back</button>
     </div>
   </section>
 

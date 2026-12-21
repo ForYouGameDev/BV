@@ -11,7 +11,7 @@ Command: `npm run bench` (new mesher) / `node scripts/bench.mjs --reference` (or
 | Vertices / chunk | 5269 | 4122 | -21.8% |
 | Geometry memory / chunk | 195.5 KB | 152.9 KB | -21.8% |
 | Worst single chunk mesh | 32 ms | 33–41 ms | no improvement (noisy) |
-| Terrain generation / chunk | 2.1–2.4 ms | 2.2 ms | unchanged |
+| Terrain generation / chunk | 2.1–2.4 ms | 4.6 ms (20-biome generator, measured in node) | about 2x slower, runs in the worker |
 
 Merging off (new code path): 6.3 ms, 2635 tris – same geometry as the original.
 
