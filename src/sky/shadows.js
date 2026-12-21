@@ -51,7 +51,7 @@ export function createShadows({ renderer, scene }) {
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
   cam.layers.set(SHADOW_LAYER);
 
-  let tier = 0, userTier = 0, applied = -1, cfg = null, targets = [null, null], cur = 0;
+  let darkness = 0.6, tier = 0, userTier = 0, applied = -1, cfg = null, targets = [null, null], cur = 0;
   let mats = [new THREE.Matrix4(), new THREE.Matrix4()], dirs = [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0)];
   let centres = [new THREE.Vector3(), new THREE.Vector3()];
   let mix = 0, transitioning = false;
@@ -121,6 +121,8 @@ export function createShadows({ renderer, scene }) {
     /** What the player chose (0 off .. 3 high). Automatic optimisation may use less; see update(). */
     setUserTier(t) { userTier = Math.max(0, Math.min(3, Math.round(t))); },
     get userTier() { return userTier; },
+    /** How dark shadows are, 0.1 (light) to 1 (full). */
+    setDarkness(d) { darkness = Math.max(0.1, Math.min(1, d)); },
     /** A chunk mesh near the player changed. `edit` = the player built or broke something (redraw sooner). */
     markDirty(x, z, edit = false, px = 0, pz = 0) {
       if (!cfg) return;
@@ -150,9 +152,10 @@ export function createShadows({ renderer, scene }) {
       const sky = 1 - smooth(0.45, 1.0, weather.cover) * (0.55 + 0.45 * weather.dark);   // overcast: soft, weak shadows
       // The light we draw shadows for only changes once its shadow has faded out completely, so there is never a visible jump.
       if (lit !== body && strength < 0.03) lit = body;
-      const goal = underground || lit !== body ? 0 : base * sky;
+      const goal = underground || lit !== body ? 0 : base * sky * darkness;
       strength += (goal - strength) * Math.min(1, dt / 1.2);
       if (strength < 0.004 && goal === 0) strength = 0;
+      if (goal > 0 && goal < 0.004) strength = goal;
       uniforms.uShStrength.value = strength;
       stats.strength = strength; stats.body = lit;
       uniforms.uShTint.value.set(...(lit === 'sun' ? [0.56, 0.62, 0.78] : [0.45, 0.5, 0.7]));

@@ -278,6 +278,7 @@ function applyVegetation() {
   session?.streamer.setVegetation({ radius: q.veg, bend: q.vegAnim ? 1 : 0, wind: q.vegAnim ? 0.12 : 0, density: q.plants });
   session?.streamer.setTreeQuality(q.trees);
   shadows?.setUserTier(q.shadows);
+  shadows?.setDarkness(q.shadowDark);
   particles?.setBudget(Math.min(2, q.density));
 }
 
@@ -351,6 +352,7 @@ function start() {
   });
   shadows = createShadows({ renderer, scene });
   shadows.setUserTier(quality.values.shadows);
+  shadows.setDarkness(quality.values.shadowDark);
   const streamer = createStreamer({ scene, voxels, pool, atlas, shadowUniforms: shadows.uniforms, shadowLayer: shadows.layer });
   streamer.onMeshApplied((cx, cz, edit) => { const p = session?.player; if (p) shadows.markDirty(cx * 16 + 8, cz * 16 + 8, edit, p.pos.x, p.pos.z); });
   streamer.setBudget(perf.values.chunkBudget);
@@ -659,7 +661,7 @@ if (new URLSearchParams(location.search).has('test')) {
 
 // ---- graphics details in the pause menu: every control is bound to one quality value (data-q)
 const gfxControls = [...document.querySelectorAll('[data-q]')];
-const shownValue = (key, v) => (key === 'scale' ? `${Math.round(v * 100)}%` : key === 'density' || key === 'plants' ? `${Math.round(v * 100)}%` : String(v));
+const shownValue = (key, v) => (key === 'scale' ? `${Math.round(v * 100)}%` : key === 'density' || key === 'plants' || key === 'shadowDark' ? `${Math.round(v * 100)}%` : String(v));
 function syncGraphicsControls() {
   const v = quality.base;           // what the player chose (automatic reductions are not shown as the choice)
   for (const el of gfxControls) {

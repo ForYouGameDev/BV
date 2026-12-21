@@ -108,3 +108,9 @@ test('automatic optimisation lowers the tier then switches shadows off', () => {
 test('tiers are ordered by cost', () => {
   for (let i = 2; i < TIERS.length; i++) { assert.ok(TIERS[i].size >= TIERS[i - 1].size); assert.ok(TIERS[i].reach >= TIERS[i - 1].reach); }
 });
+
+test('shadow darkness scales the shadow strength', () => {
+  const at = (d) => { const r = stubRenderer(), sh = createShadows({ renderer: r, scene }); sh.setUserTier(2); sh.setDarkness(d); for (let i = 0; i < 400; i++) sh.update(1 / 60, { state: skyState(10, 0), weather: clear, focus: { x: 0, z: 0 } }); return sh.uniforms.uShStrength.value; };
+  const light = at(0.2), dark = at(1);
+  assert.ok(light < dark * 0.35 && light > 0.05, `${light} vs ${dark}`);
+});
