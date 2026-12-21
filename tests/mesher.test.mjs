@@ -19,7 +19,7 @@ export function records(part, merged) {
     const shade = (k) => r4(part.color[(q * 4 + k) * 3]);
     let tile, w = 1, h = 1;
     if (merged) {
-      tile = part.tile[q * 8 + 1] * COLUMNS + part.tile[q * 8];
+      tile = part.tile[q * 8 + 1] * COLUMNS + Math.floor(part.tile[q * 8]);
       w = part.uv[q * 8 + 4] - part.uv[q * 8]; h = part.uv[q * 8 + 7] - part.uv[q * 8 + 1];
     } else {
       const col = Math.floor(part.uv[q * 8] * COLUMNS), row = Math.floor(part.uv[q * 8 + 1] * ROWS);

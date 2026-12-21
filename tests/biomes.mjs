@@ -24,7 +24,7 @@ try {
     const page = await openGame(browser, url, errors, { seed: 'perf', radius: 3, viewport: { width: 400, height: 225 } });
     const r = await page.evaluate(async (id) => {
       const bv = globalThis.__blockverse(), s = bv.session, g = s.generator, p = s.player;
-      const hit = g.findBiome(id, 0, 0, 3000, 48);
+      const hit = g.findBiome(id, 0, 0, 9000, 96);
       if (!hit) return { id, found: false };
       p.pos.x = hit.x; p.pos.y = hit.y + 1; p.pos.z = hit.z; p.vel.x = p.vel.y = p.vel.z = 0; p.flying = false;
       p.yaw = 0.6; p.pitch = id === 'sky' ? -0.1 : -0.12;

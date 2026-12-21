@@ -42,7 +42,9 @@ export function createGenerator(seedText) {
     const dom = climate.blend(f, fbm2(x / 9 + 17, z / 9 - 3, 2), w);
     let sec = -1;
     for (let i = 0; i < NB; i++) if (i !== dom && (sec < 0 || w[i] > w[sec])) sec = i;
-    const eff = sec >= 0 && hash2(seed + 9, x, z) < Math.min(0.45, w[sec] * 0.95) ? sec : dom;
+    // Where two biomes meet, the ground changes in soft patches (a few blocks wide), not block by block.
+    const patch = 0.5 + 0.9 * fbm2(x / 13 + 91, z / 13 - 57, 2);
+    const eff = sec >= 0 && patch < Math.min(0.45, w[sec] * 0.95) ? sec : dom;
 
     // Blend the terrain numbers of every biome that has weight here.
     let base = 0, hills = 0, peaks = 0, dunes = 0, mesa = 0;

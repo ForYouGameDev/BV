@@ -36,6 +36,8 @@ const AO = [0.48, 0.66, 0.83, 1];
 const OPAQUE = new Uint8Array(BLOCKS.length);
 const PLANT = new Uint8Array(BLOCKS.length), EMIT = new Uint8Array(BLOCKS.length);
 BLOCKS.forEach((b, i) => { OPAQUE[i] = b.opaque ? 1 : 0; PLANT[i] = b.plant ? 1 : 0; EMIT[i] = b.emissive ? 1 : 0; });
+const TREEPART = new Uint8Array(BLOCKS.length);   // leaves, logs, mushroom caps: flagged so shadows can skip them (see streamer.js)
+BLOCKS.forEach((b, i) => { TREEPART[i] = /leaves|_log$|^cap_/.test(b.key) ? 1 : 0; });
 const LEAF = new Uint8Array(BLOCKS.length);
 BLOCKS.forEach((b, i) => { LEAF[i] = b.key.includes('leaves') ? 1 : 0; });
 const GLOW = 2; // a vertex colour of 2 tells the shader "light-emitting": it ignores day/night dimming
@@ -106,7 +108,9 @@ export function meshChunk(getChunk, { greedy = true, leaf = 1, cx = 0, cz = 0 } 
 
   function emit(out, face, x0, y0, z0, w, h, tile, shades, ao, lowered) {
     const base = out.position.length / 3;
-    const col = tile % COLUMNS, row = Math.floor(tile / COLUMNS);
+    const flag = tile >= 1024 ? 0.5 : 0;      // +0.5 on the tile column marks tree blocks; the shader floors it
+    tile %= 1024;
+    const col = (tile % COLUMNS) + flag, row = Math.floor(tile / COLUMNS);
     const { ua, va } = FACE_AXES[FACES.indexOf(face)];
     const start = [x0, y0, z0];
     if (face.u[ua] < 0) start[ua] += w - 1;
@@ -164,7 +168,7 @@ export function meshChunk(getChunk, { greedy = true, leaf = 1, cx = 0, cz = 0 } 
             mShade[m * 4 + k] = em ? GLOW : light * AO[level];
             if (k && mShade[m * 4 + k] !== mShade[m * 4]) flat = 0;
           }
-          mTile[m] = tileIndex(BLOCKS[id].tex[face.tex]);
+          mTile[m] = tileIndex(BLOCKS[id].tex[face.tex]) + (TREEPART[id] ? 1024 : 0);
           mKind[m] = isWater ? 1 : 0;
           mFlat[m] = greedy && flat && !lowered ? 1 : 0;
           if (lowered) mKind[m] |= 2;

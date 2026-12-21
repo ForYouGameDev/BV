@@ -12,7 +12,7 @@ const disc = (x, y, cx, cy, r) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
 
 /** Noisy single-colour tiles: [r,g,b], amount. */
 const FLAT = {
-  grass_cherry_top: [[124, 190, 96], 34], grass_alpine_top: [[96, 156, 110], 34], grass_autumn_top: [[150, 150, 60], 40],
+  grass_cherry_top: [[124, 190, 96], 34], grass_alpine_top: [[96, 156, 110], 34], grass_autumn_top: [[132, 160, 54], 40],
   grass_savanna_top: [[196, 170, 78], 38], grass_jungle_top: [[40, 130, 52], 40], grass_mystic_top: [[44, 150, 150], 40],
   grass_mushroom_top: [[112, 78, 150], 40], grass_swamp_top: [[78, 104, 54], 36], grass_persian_top: [[70, 164, 82], 30],
   grass_dragon_top: [[66, 110, 70], 40], grass_meadow_top: [[88, 190, 60], 36],
@@ -28,7 +28,7 @@ const FLAT = {
 const LEAVES = {
   cherry_leaves: [[246, 164, 196], 40], blossom_leaves: [[252, 226, 236], 34], leaves_orange: [[224, 120, 32], 50],
   leaves_red: [[184, 44, 36], 50], leaves_gold: [[232, 184, 48], 46], palm_leaves: [[70, 158, 62], 50],
-  acacia_leaves: [[120, 150, 52], 50], jungle_leaves: [[28, 102, 44], 50], swamp_leaves: [[70, 96, 52], 50],
+  acacia_leaves: [[170, 140, 54], 46], jungle_leaves: [[28, 102, 44], 50], swamp_leaves: [[70, 96, 52], 50],
   blue_leaves: [[40, 130, 170], 50], glow_leaves: [[90, 230, 220], 50], cypress_leaves: [[30, 84, 52], 40],
   snow_pine_leaves: [[210, 230, 226], 40],
 };

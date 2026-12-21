@@ -31,6 +31,9 @@ generated first, in a worker, in any order).
 
 "Rare" biomes use their own noise mask, so each covers roughly 4% of the land.
 
+## World size
+The world has no edge: terrain is computed from (seed, x, z), so it is as large as you can travel. Biome features are 1-3 km across (temperature and moisture change over about 2 km, continents over about 1.3 km), so a square of 316 km by 316 km (about 100,000 km2) holds hundreds of biome regions. Each biome has its own terrain noise (height, hills, peaks, dunes, mesa), trees and plants, and the borders are warped by noise so they wander. Measured over a 60 km by 60 km area: sea about 17%, every land biome 2-13% (coastal is a ring along shores). Checked: all 20 biomes within 5 km of the start on 5 seeds, and the game loaded and drew terrain at 158 km from the start. Not checked: walking or flying across the whole 316 km, and float precision of things far from the start beyond that one visit.
+
 ## How it works (src/world/biomes)
 
 - `registry.js`: one entry per biome (climate, terrain shape, blocks, trees, plants, fog, weather, particles, audio, structures). **To add a biome, add one entry here** (and any new blocks in `src/blocks/registry.js`, tiles in `src/blocks/tiles-biome.js`).

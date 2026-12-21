@@ -20,7 +20,7 @@ for (const seed of SEEDS) {
   test(`every biome can be found in the world (seed ${seed})`, () => {
     const g = createGenerator(seed);
     for (const b of BIOMES) {
-      const hit = g.findBiome(b.id, 0, 0, 3000, 48);
+      const hit = g.findBiome(b.id, 0, 0, 9000, 96);
       assert.ok(hit, `${b.id} not found`);
       if (b.id !== 'crystal') assert.ok(hit.y > 1 && hit.y < HEIGHT, `${b.id} y ${hit.y}`);
     }
@@ -95,7 +95,7 @@ test('plants only stand on ground blocks and the mesher puts them in their own p
 test('the whole game is balanced: no single biome covers most of the land', () => {
   const g = createGenerator('balance'), count = {};
   let land = 0;
-  for (let x = -1800; x < 1800; x += 60) for (let z = -1800; z < 1800; z += 60) {
+  for (let x = -9000; x < 9000; x += 240) for (let z = -9000; z < 9000; z += 240) {
     const c = g.climateAt(x, z); if (c.ocean) continue;
     land++; const id = BIOMES[c.index].id; count[id] = (count[id] ?? 0) + 1;
   }
@@ -138,7 +138,7 @@ test('every block has its textures and meshing a biome chunk works', () => {
 
 test('tree quality thins leaves, plants carry a density value, quality presets have the new settings', async () => {
   const g = createGenerator('perf');
-  const hit = g.findBiome('autumn', 0, 0, 3000, 48);
+  const hit = g.findBiome("autumn", 0, 0, 9000, 96);
   const cx = Math.floor(hit.x / CHUNK), cz = Math.floor(hit.z / CHUNK), chunks = new Map();
   for (let z = -1; z <= 1; z++) for (let x = -1; x <= 1; x++) chunks.set(`${x},${z}`, g.generateChunk(cx + x, cz + z));
   const get = (dx, dz) => chunks.get(`${dx},${dz}`);

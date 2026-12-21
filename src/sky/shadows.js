@@ -43,7 +43,7 @@ function liftDir(d, out) {
 
 export function createShadows({ renderer, scene }) {
   const uniforms = {
-    uShStrength: { value: 0 }, uShMix: { value: 0 }, uShTexel: { value: 1 / 1024 }, uShTexelWorld: { value: 0.08 }, uShSoft: { value: 1 }, uShTaps: { value: 4 },
+    uShTrees: { value: 0 }, uShStrength: { value: 0 }, uShMix: { value: 0 }, uShTexel: { value: 1 / 1024 }, uShTexelWorld: { value: 0.08 }, uShSoft: { value: 1 }, uShTaps: { value: 4 },
     uShDir: { value: new THREE.Vector3(0.3, 0.8, 0.5) }, uShTint: { value: new THREE.Vector3(0.55, 0.6, 0.76) },
     uShTex0: { value: null }, uShTex1: { value: null }, uShMat0: { value: new THREE.Matrix4() }, uShMat1: { value: new THREE.Matrix4() },
   };
@@ -122,6 +122,8 @@ export function createShadows({ renderer, scene }) {
     setUserTier(t) { userTier = Math.max(0, Math.min(3, Math.round(t))); },
     get userTier() { return userTier; },
     /** How dark shadows are, 0.1 (light) to 1 (full). */
+    /** Should leaves, logs and mushroom caps get shadows too? Off: shadows fall on the ground and buildings only. */
+    setTreeShadows(on) { uniforms.uShTrees.value = on ? 1 : 0; },
     setDarkness(d) { darkness = Math.max(0.1, Math.min(1, d)); },
     /** A chunk mesh near the player changed. `edit` = the player built or broke something (redraw sooner). */
     markDirty(x, z, edit = false, px = 0, pz = 0) {

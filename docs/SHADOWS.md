@@ -14,3 +14,6 @@ How it stays cheap (`src/sky/shadows.js`, shader part in `src/world/streamer.js`
 Tests: `tests/shadows.test.mjs` (stub renderer: redraw counts, smooth fades, dusk hand-over, snapping, optimisation levels). Browser run: shadows draw, no shader errors, about 5 redraws a minute while standing still.
 
 Limits: measured only on software rendering; **GPU cost on phones is unknown**. Shadows have no soft penumbra beyond 3x3 filtering, leaves cast as full cubes, and baked ambient darkness under trees adds to the shadow.
+
+## Trees
+Trees still cast shadows on the ground, but by default leaves, logs and mushroom caps do not get shadow darkening themselves (Graphics details > "Shadows also on trees and leaves" turns it on). Shadow darkness has its own slider.

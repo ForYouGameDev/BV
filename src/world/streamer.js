@@ -27,7 +27,7 @@ const ema = (old, v) => (old ? old * 0.9 + v * 0.1 : v);
 
 /** Shadow sampling. The depth maps come from sky/shadows.js; uShMix cross-fades the current map (0) into the next one (1). */
 const SHADOW_GLSL = `
-uniform float uShStrength, uShMix, uShTexel, uShTexelWorld, uShSoft, uShTaps;
+uniform float uShStrength, uShMix, uShTrees, uShTexel, uShTexelWorld, uShSoft, uShTaps;
 uniform vec3 uShDir, uShTint;
 uniform sampler2D uShTex0, uShTex1;
 uniform mat4 uShMat0, uShMat1;
@@ -53,7 +53,7 @@ float shSample(sampler2D tex, mat4 m, vec3 wp) {
 `;
 /** Darkens lit faces that are in shadow. Faces turned away from the light are skipped: they are already dark. */
 const shadowApply = (plant) => `
-  if (uShStrength > 0.001 && vColor.r < 1.5) {
+  if (uShStrength > 0.001 && vColor.r < 1.5 && (uShTrees > 0.5 || fract(vTile.x) < 0.25)) {
     vec3 gn = ${plant ? 'uShDir' : 'normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos)))'};
     float facing = ${plant ? '1.0' : 'smoothstep(0.02, 0.3, dot(gn, uShDir))'};
     if (facing > 0.0) {
@@ -107,7 +107,7 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
         // A merged quad repeats its block texture: vMapUv counts blocks, fract() picks the spot inside one tile.
         .replace('#include <map_fragment>', `#ifdef USE_MAP
   vec2 blockUv = fract(vMapUv);
-  vec2 atlasUv = (vTile + vec2(${e.toFixed(6)} + blockUv.x * ${(1 - 2 * e).toFixed(6)}, ${e.toFixed(6)} + (1.0 - blockUv.y) * ${(1 - 2 * e).toFixed(6)})) / vec2(${COLUMNS}.0, ${ROWS}.0);
+  vec2 atlasUv = (floor(vTile) + vec2(${e.toFixed(6)} + blockUv.x * ${(1 - 2 * e).toFixed(6)}, ${e.toFixed(6)} + (1.0 - blockUv.y) * ${(1 - 2 * e).toFixed(6)})) / vec2(${COLUMNS}.0, ${ROWS}.0);
   diffuseColor *= texture2D( map, atlasUv );
 #endif`)
         // Vertex colour >= 1.5 marks light-emitting blocks: no day/night dimming, full texture colour.

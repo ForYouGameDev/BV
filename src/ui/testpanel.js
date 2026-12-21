@@ -203,7 +203,7 @@ export function createTestPanel({ root, getEnv, getSession, quality, ambience, s
     readout(b, 'Climate', () => { const c = getBiomes()?.climate; return c ? `temperature ${c.t.toFixed(2)} · moisture ${c.m.toFixed(2)} · mountains ${c.h?.toFixed?.(2) ?? '-'}` : '-'; });
     readout(b, 'Found', () => { const s = getDiscovery()?.stats(); return s ? `${s.found}/${s.total} biomes · ${s.cells} map cells · ${s.kmWalked.toFixed(1)} km` : '-'; });
     readout(b, 'Ambient particles', () => { const s = getParticles()?.stats(); return s ? `${s.kind} · ${s.active}/${s.max}` : '-'; });
-    b.append(el('div', 'tp-note', 'Teleport searches the world for the nearest place of that biome (max ~2.5 km). Takes a moment.'));
+    b.append(el('div', 'tp-note', 'Teleport searches the world for the nearest place of that biome (max 9 km). Takes a moment.'));
     const g = group(b);
     for (const bi of list) button(g, bi.name, () => teleport(bi.id));
   });

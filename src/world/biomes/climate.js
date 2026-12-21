@@ -24,16 +24,21 @@ export function createClimate(seedText) {
   const masks = Object.keys(MASK_OFFSETS);
 
   /** Raw climate at a column. */
-  function fields(x, z) {
-    const t = clamp01(0.5 + 0.5 * K.t * fbm2(x / 900 + 5, z / 900 - 9, 3));
-    const m = clamp01(0.5 + 0.5 * K.m * fbm2(x / 760 - 31, z / 760 + 44, 3));
-    const zz = clamp01(0.5 + 0.5 * K.z * fbm2(x / 560 + 71, z / 560 - 63, 3));
-    const c = fbm2(x / 520 - 400, z / 520 + 250, 4) * 1.5 + 0.22;
+  function fields(x0, z0) {
+    // Domain warp: borders between biomes wander a little instead of running in straight lines.
+    const x = x0 + 70 * fbm2(x0 / 160 + 13, z0 / 160 + 7, 2), z = z0 + 70 * fbm2(x0 / 160 - 21, z0 / 160 + 55, 2);
+    // Wavelengths are about 2.5x longer than the first version: biomes are 1-3 km across, continents and seas bigger still.
+    const t = clamp01(0.5 + 0.5 * K.t * fbm2(x / 2250 + 5, z / 2250 - 9, 3));
+    const m = clamp01(0.5 + 0.5 * K.m * fbm2(x / 1900 - 31, z / 1900 + 44, 3));
+    const zz = clamp01(0.5 + 0.5 * K.z * fbm2(x / 1400 + 71, z / 1400 - 63, 3));
+    let c = fbm2(x / 1300 - 400, z / 1300 + 250, 4) * 1.5 + 0.22;
     const mk = {};
     for (const k of masks) {
       const [ox, oz] = MASK_OFFSETS[k];
-      mk[k] = clamp01(0.5 + 0.5 * K.mask * fbm2(x / 640 + ox, z / 640 + oz, 2));
+      mk[k] = clamp01(0.5 + 0.5 * K.mask * fbm2(x / 1600 + ox, z / 1600 + oz, 2));
     }
+    // Volcanoes and dragon mountains need land under them, not an island in the sea.
+    c += 0.6 * smooth(0.82, 0.93, mk.volcanic) + 0.4 * smooth(0.82, 0.93, mk.dragon);
     return { t, m, z: zz, c, mk };
   }
 
@@ -48,7 +53,8 @@ export function createClimate(seedText) {
       if (c.t) s -= ((f.t - c.t[0]) / c.t[1]) ** 2 * 0.5 + ((f.m - c.m[0]) / c.m[1]) ** 2 * 0.5 + ((f.z - c.z[0]) / c.z[1]) ** 2 * 0.5;
       if (b.mask) {
         const k = f.mk[b.mask.key];
-        s = k < b.mask.thr - 0.02 ? -99 : 0.3 + 8 * (k - b.mask.thr) + s * 0.25;
+        const d = k - b.mask.thr;     // a soft ramp into the rare biome instead of a sudden wall
+        s = d < -0.06 ? -99 : -2 + 2.3 * smooth(-0.06, 0, d) + 8 * Math.max(0, d) + s * 0.25;
       }
       if (b.coastal) s = f.t < 0.5 ? -99 : 5 * (coast - 0.62) + (f.t - 0.5);
       else if (coast > 0.75) s -= 1.2 * (coast - 0.75);   // keep inland biomes off the very edge of the sea

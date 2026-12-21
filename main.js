@@ -255,8 +255,8 @@ const panel = createTestPanel({
     list: BIOMES.map((b) => ({ id: b.id, name: b.name })),
     teleport: (id) => {
       const p = session?.player, g = session?.generator; if (!p || !g) return;
-      const hit = g.findBiome(id, p.pos.x, p.pos.z, 2500, 48);
-      if (!hit) { hud.message('No such biome found within 2.5 km'); return; }
+      const hit = g.findBiome(id, p.pos.x, p.pos.z, 9000, 96);
+      if (!hit) { hud.message('No such biome found within 9 km'); return; }
       p.pos.x = hit.x; p.pos.y = hit.y + 1; p.pos.z = hit.z; p.vel.x = p.vel.y = p.vel.z = 0;
       biomes?.snap(hit.x, hit.y, hit.z); safeSpot = { x: hit.x, y: hit.y + 1, z: hit.z };
       hud.message(`Teleported: ${BIOMES.find((b) => b.id === id).name}`, 2000);
@@ -279,6 +279,7 @@ function applyVegetation() {
   session?.streamer.setTreeQuality(q.trees);
   shadows?.setUserTier(q.shadows);
   shadows?.setDarkness(q.shadowDark);
+  shadows?.setTreeShadows(q.shadowTrees);
   particles?.setBudget(Math.min(2, q.density));
 }
 
@@ -353,6 +354,7 @@ function start() {
   shadows = createShadows({ renderer, scene });
   shadows.setUserTier(quality.values.shadows);
   shadows.setDarkness(quality.values.shadowDark);
+  shadows.setTreeShadows(quality.values.shadowTrees);
   const streamer = createStreamer({ scene, voxels, pool, atlas, shadowUniforms: shadows.uniforms, shadowLayer: shadows.layer });
   streamer.onMeshApplied((cx, cz, edit) => { const p = session?.player; if (p) shadows.markDirty(cx * 16 + 8, cz * 16 + 8, edit, p.pos.x, p.pos.z); });
   streamer.setBudget(perf.values.chunkBudget);
