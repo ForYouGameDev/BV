@@ -1,0 +1,6 @@
+{
+  "appId": "com.shadowarcgames.blockverse",
+  "appName": "BLOCKVERSE",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#0e1828" }
+}
