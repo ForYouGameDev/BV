@@ -24,7 +24,48 @@ const CACHE_LIMIT = 900;       // hard cap on loaded chunks, whatever the view d
 const HALF_DIAGONAL = 12;      // a chunk is at most this far from its centre (16 * sqrt(2) / 2)
 const ema = (old, v) => (old ? old * 0.9 + v * 0.1 : v);
 
-export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt = true, cullByFog: cullOpt = true }) {
+
+/** Shadow sampling. The depth maps come from sky/shadows.js; uShMix cross-fades the current map (0) into the next one (1). */
+const SHADOW_GLSL = `
+uniform float uShStrength, uShMix, uShTexel, uShTexelWorld, uShSoft, uShTaps;
+uniform vec3 uShDir, uShTint;
+uniform sampler2D uShTex0, uShTex1;
+uniform mat4 uShMat0, uShMat1;
+float shSample(sampler2D tex, mat4 m, vec3 wp) {
+  vec3 c = (m * vec4(wp, 1.0)).xyz * 0.5 + 0.5;
+  if (c.z > 1.0 || c.z < 0.0) return 0.0;
+  vec2 e = min(c.xy, 1.0 - c.xy);
+  float fade = smoothstep(0.0, 0.12, min(e.x, e.y));   // shadows fade out towards the edge of the map
+  if (fade <= 0.0) return 0.0;
+  float z = c.z - 0.0012, t = uShSoft * uShTexel, s = 0.0;
+  if (uShTaps < 5.0) {
+    s += step(texture2D(tex, c.xy + vec2(-0.5, -0.5) * t).r, z);
+    s += step(texture2D(tex, c.xy + vec2( 0.5, -0.5) * t).r, z);
+    s += step(texture2D(tex, c.xy + vec2(-0.5,  0.5) * t).r, z);
+    s += step(texture2D(tex, c.xy + vec2( 0.5,  0.5) * t).r, z);
+    s *= 0.25;
+  } else {
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) s += step(texture2D(tex, c.xy + vec2(float(i), float(j)) * t).r, z);
+    s *= 0.1111111;
+  }
+  return s * fade;
+}
+`;
+/** Darkens lit faces that are in shadow. Faces turned away from the light are skipped: they are already dark. */
+const shadowApply = (plant) => `
+  if (uShStrength > 0.001 && vColor.r < 1.5) {
+    vec3 gn = ${plant ? 'uShDir' : 'normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos)))'};
+    float facing = ${plant ? '1.0' : 'smoothstep(0.02, 0.3, dot(gn, uShDir))'};
+    if (facing > 0.0) {
+      vec3 wp = vWorldPos + gn * (uShTexelWorld * 1.5 + 0.02);
+      float a = shSample(uShTex0, uShMat0, wp);
+      float b = uShMix > 0.0 ? shSample(uShTex1, uShMat1, wp) : a;
+      float sh = mix(a, b, uShMix) * facing * uShStrength;
+      gl_FragColor.rgb *= mix(vec3(1.0), uShTint, sh);
+    }
+  }`;
+
+export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt = true, cullByFog: cullOpt = true, shadowUniforms = null, shadowLayer = 1 }) {
   let greedy = greedyOpt, cullByFog = cullOpt, leafKeep = 1;
   const e = 0.02 / TILE;
   const materials = {
@@ -39,9 +80,11 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
   let plantRadius = 4;
   // Low mist: fog that is thickest near a chosen height. Shared by both materials.
   const fogUniforms = { uGroundFog: { value: 0 }, uFogTop: { value: 40 }, uFogThick: { value: 12 } };
+  const shadowsOn = Boolean(shadowUniforms);
   for (const [name, material] of Object.entries(materials)) {
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, fogUniforms);
+      if (shadowsOn) Object.assign(shader.uniforms, shadowUniforms);
       if (name === 'plant') {
         Object.assign(shader.uniforms, plantUniforms);
         shader.vertexShader = shader.vertexShader
@@ -57,10 +100,10 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
   if (rnd >= uDensity) transformed = vec3(0.0);   // plant density: unused plants collapse to nothing`);
       }
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', 'attribute vec2 tile;\nvarying vec2 vTile;\nvarying float vWorldY;\n#include <common>')
-        .replace('#include <fog_vertex>', '#include <fog_vertex>\n vWorldY = (modelMatrix * vec4(transformed, 1.0)).y;\n vTile = tile;');
+        .replace('#include <common>', 'attribute vec2 tile;\nvarying vec2 vTile;\nvarying float vWorldY;\nvarying vec3 vWorldPos;\n#include <common>')
+        .replace('#include <fog_vertex>', '#include <fog_vertex>\n vec4 wpos = modelMatrix * vec4(transformed, 1.0);\n vWorldY = wpos.y; vWorldPos = wpos.xyz;\n vTile = tile;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', 'varying vec2 vTile;\nvarying float vWorldY;\nuniform float uGroundFog, uFogTop, uFogThick;\n#include <common>')
+        .replace('#include <common>', 'varying vec2 vTile;\nvarying float vWorldY;\nvarying vec3 vWorldPos;\nuniform float uGroundFog, uFogTop, uFogThick;\n' + (shadowsOn ? SHADOW_GLSL : '') + '#include <common>')
         // A merged quad repeats its block texture: vMapUv counts blocks, fract() picks the spot inside one tile.
         .replace('#include <map_fragment>', `#ifdef USE_MAP
   vec2 blockUv = fract(vMapUv);
@@ -72,7 +115,8 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
   float glowFlag = step(1.5, vColor.r);
   diffuseColor.rgb = mix(diffuseColor.rgb * vColor.rgb, diffuseColor.rgb / max(diffuse, vec3(0.001)) * 1.05, glowFlag);
 #endif`)
-        .replace('#include <fog_fragment>', `#ifdef USE_FOG
+        .replace('#include <fog_fragment>', `${shadowsOn ? shadowApply(name === 'plant') : ''}
+#ifdef USE_FOG
   float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
   float lowMist = clamp((uFogTop - vWorldY) / uFogThick, 0.0, 1.0);
   fogFactor = clamp(fogFactor + uGroundFog * lowMist * smoothstep(0.0, fogFar * 0.5, vFogDepth) * 0.9, 0.0, 1.0);
@@ -102,7 +146,8 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
     meshes.delete(key);
   }
 
-  function apply(cx, cz, result) {
+  let onMeshApplied = null;      // (cx, cz, edit) for systems that depend on the terrain shape, like shadows
+  function apply(cx, cz, result, edit = false) {
     const key = chunkKey(cx, cz);
     dispose(key);
     const parts = [];
@@ -121,6 +166,7 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
       const mesh = new THREE.Mesh(geometry, materials[name]);
       mesh.position.set(cx * CHUNK, 0, cz * CHUNK);
       mesh.userData.plant = name === 'plant';
+      if (name === 'solid') mesh.layers.enable(shadowLayer);   // the terrain casts shadows; plants, water and dragons do not
       mesh.matrixAutoUpdate = false;     // chunks never move: skip the per-frame matrix work
       mesh.updateMatrix();
       scene.add(mesh);
@@ -130,6 +176,7 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
     stat.triangles += tris;
     meshes.set(key, { cx, cz, parts, tris });
     cullOne(meshes.get(key));
+    onMeshApplied?.(cx, cz, edit);
   }
 
   const neighbours = (cx, cz) => {
@@ -286,6 +333,8 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
     },
     animatePlants(time, px, py, pz) { plantUniforms.uTime.value = time; plantUniforms.uPlayer.value.set(px, py, pz); },
     setRadius,
+    /** fn(cx, cz, edit) runs whenever a chunk mesh is replaced. */
+    onMeshApplied(fn) { onMeshApplied = fn; },
     /** Milliseconds per frame the game may spend on finished chunks (1-12). */
     setBudget(ms) { applyBudgetMs = Math.max(1, Math.min(12, ms)); },
     /** Turns greedy meshing or fog culling on or off (rebuilds meshes when meshing changes). */
@@ -319,7 +368,7 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
         if (!m) continue;
         const chunks = neighbours(m.cx, m.cz);
         if (!chunks) { edgeQueue.add(key); continue; }
-        apply(m.cx, m.cz, meshChunk((dx, dz) => chunks[(dz + 1) * 3 + dx + 1], { greedy, leaf: leafKeep, cx: m.cx, cz: m.cz }));
+        apply(m.cx, m.cz, meshChunk((dx, dz) => chunks[(dz + 1) * 3 + dx + 1], { greedy, leaf: leafKeep, cx: m.cx, cz: m.cz }), true);
         stat.syncBuilds++;
       }
 

@@ -133,3 +133,5 @@ Tested = 81 unit tests (incl. tests/biomes.test.mjs) + browser run per biome wit
 | World save id | changed | `<seed>#biomes1`: old edits are not applied to the new terrain |
 
 | Graphics details menu (pause), plant amount, tree quality, biome-particle wind fix | yes | unit-tested (tree thinning, ranges); controls checked in a browser run; **speed gain on phones not measured** |
+
+| Sun and moon shadows (docs/SHADOWS.md), Shadows setting in the pause menu | yes | 10 unit tests with a stub renderer + browser run (draws, no shader errors); **phone cost not measured; look judged only on software screenshots** |

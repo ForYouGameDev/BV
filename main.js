@@ -29,6 +29,7 @@ import { createTestPanel } from './src/ui/testpanel.js';
 import { createDragons } from './src/dragons/dragons.js';
 import { MATERIALS, CATALOG } from './src/audio/catalog.js';
 import { BIOMES } from './src/world/biomes/registry.js';
+import { createShadows } from './src/sky/shadows.js';
 import { createBiomeManager } from './src/world/biomes/manager.js';
 import { createDiscovery } from './src/world/biomes/discovery.js';
 import { createBiomeParticles } from './src/environment/biomeparticles.js';
@@ -124,6 +125,7 @@ let stride = 0, wasGround = true, inWater = false, env = null, dragons = null, l
 const hud = createHud({ hotbar: $('hotbar'), toast: $('toast'), debug: $('debug') }, atlasCanvas);
 let session = null;    // { voxels, pool, streamer, player, seed }
 let safeTimer = 0;
+let shadows = null;
 let biomes = null, particles = null, discovery = null, biomeMap = null, plantTime = 0, safeSpot = null;
 const SEA_LEVEL = 32;
 let state = 'menu';    // menu | loading | playing | paused
@@ -275,6 +277,7 @@ function applyVegetation() {
   const q = quality.values;
   session?.streamer.setVegetation({ radius: q.veg, bend: q.vegAnim ? 1 : 0, wind: q.vegAnim ? 0.12 : 0, density: q.plants });
   session?.streamer.setTreeQuality(q.trees);
+  shadows?.setUserTier(q.shadows);
   particles?.setBudget(Math.min(2, q.density));
 }
 
@@ -288,6 +291,7 @@ function applyRadius(value) {
 }
 
 function quit() {
+  shadows?.dispose(); shadows = null;
   discovery?.flush(); particles?.dispose(); particles = null; biomes = null; biomeMap?.close();
   dragons?.dispose(); dragons = null; env?.dispose(); env = null;
   panel?.close();
@@ -345,7 +349,10 @@ function start() {
       if (saved?.env) { try { env.restore(saved.env); } catch { /* old or damaged clock data: start fresh */ } }
     },
   });
-  const streamer = createStreamer({ scene, voxels, pool, atlas });
+  shadows = createShadows({ renderer, scene });
+  shadows.setUserTier(quality.values.shadows);
+  const streamer = createStreamer({ scene, voxels, pool, atlas, shadowUniforms: shadows.uniforms, shadowLayer: shadows.layer });
+  streamer.onMeshApplied((cx, cz, edit) => { const p = session?.player; if (p) shadows.markDirty(cx * 16 + 8, cz * 16 + 8, edit, p.pos.x, p.pos.z); });
   streamer.setBudget(perf.values.chunkBudget);
   const heightAt = (x, z) => generator.heightAt(x, z);
 
@@ -431,6 +438,9 @@ renderer.setAnimationLoop((now) => {
   profiler.begin('env');
   player.drift = env.update(dt, player, voxels);
   profiler.end('env');
+  profiler.begin('shadows');
+  shadows?.update(dt, { state: env.state, weather: env.weather.values, focus: player.pos, underground: biomes?.underground ?? false, adaptiveLevel: adaptive.level, frameDt: dt });
+  profiler.end('shadows');
   if (biomes) {
     profiler.begin('biomes');
     biomes.update(dt, player, { night: env.state.night });
@@ -533,7 +543,8 @@ renderer.setAnimationLoop((now) => {
     fps = Math.round(frames / fpsTime);
     const warn = env.tornado && env.tornadoDistance < 260 ? `  ⚠ TORNADO ${Math.round(env.tornadoDistance)} m` : '';
     const bi = biomes, cl = bi?.climate, bdbg = bi ? ` · ${bi.current.name} · ${cl ? `t ${cl.t.toFixed(2)} m ${cl.m.toFixed(2)}` : ''} · alt ${Math.round(p.y - SEA_LEVEL)}${bi.underground ? ' · cavern' : ''}` : '';
-    hud.setDebug(`${fps} FPS · ${p.x.toFixed(0)}, ${p.y.toFixed(0)}, ${p.z.toFixed(0)} · ${streamer.stats().meshes} chunks · seed ${session.seed}${bdbg}${warn}`);
+    const shd = shadows?.stats.active ? ` · shadow T${shadows.stats.tier} ${shadows.stats.renders}x ${shadows.stats.avgMs.toFixed(1)}ms` : '';
+    hud.setDebug(`${fps} FPS · ${p.x.toFixed(0)}, ${p.y.toFixed(0)}, ${p.z.toFixed(0)} · ${streamer.stats().meshes} chunks · seed ${session.seed}${bdbg}${shd}${warn}`);
     frames = 0;
     fpsTime = 0;
   }
@@ -642,7 +653,7 @@ $('intro').addEventListener('click', () => $('intro').remove());
 
 // Read-only hook for the automated browser test (tests/smoke.mjs).
 if (new URLSearchParams(location.search).has('test')) {
-  globalThis.__blockverse = () => ({ state, session, sound, env, dragons, ambience, biomes: () => biomes, discovery: () => discovery, particles: () => particles, generator: () => session && session.generator, space: () => lastSpace, quality, panel, renderer, scene, camera, block: hud.current(), perf, profiler, adaptive, scheduler, dashboard, contextLost: () => contextLost });
+  globalThis.__blockverse = () => ({ state, session, sound, env, dragons, ambience, shadows: () => shadows, biomes: () => biomes, discovery: () => discovery, particles: () => particles, generator: () => session && session.generator, space: () => lastSpace, quality, panel, renderer, scene, camera, block: hud.current(), perf, profiler, adaptive, scheduler, dashboard, contextLost: () => contextLost });
 }
 
 
