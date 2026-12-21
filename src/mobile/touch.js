@@ -2,8 +2,8 @@
 export function createTouchInput(root, actions) {
   const stickBase = root.querySelector('#stick');
   const knob = stickBase.querySelector('i');
-  const held = { break: false, place: false, jump: false };
-  const toggles = { sprint: false, crouch: false };
+  const held = { break: false, place: false, jump: false, crouch: false, sprint: false };
+  const toggles = { sprint: false, crouch: false, glide: false };
   const move = { x: 0, y: 0 };
   let stickId = null;
   const lookers = new Map(); // pointerId -> last position
@@ -62,10 +62,10 @@ export function createTouchInput(root, actions) {
     held,
     reset() {
       centre(); lookers.clear();
-      held.break = held.place = held.jump = false;
-      toggles.sprint = toggles.crouch = false;
+      held.break = held.place = held.jump = held.crouch = held.sprint = false;
+      toggles.sprint = toggles.crouch = toggles.glide = false;
       root.querySelectorAll('.on').forEach((b) => b.classList.remove('on'));
     },
-    state: () => ({ forward: -move.y, strafe: move.x, jump: held.jump, sprint: toggles.sprint, crouch: toggles.crouch }),
+    state: () => ({ forward: -move.y, strafe: move.x, jump: held.jump, sprint: toggles.sprint || held.sprint, crouch: toggles.crouch || held.crouch, glide: toggles.glide }),
   };
 }

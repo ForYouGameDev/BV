@@ -9,6 +9,13 @@ const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI)
 const turnToward = (a, b, step) => a + clamp(wrap(b - a), -step, step);
 const approach = (v, target, rate, dt) => v + (target - v) * Math.min(1, rate * dt);
 
+/**
+ * COORDINATE CONVENTION (flight):
+ *  - model forward = -z; yaw forward = (-sin yaw, -cos yaw); yaw > 0 = turn LEFT, yaw < 0 = turn RIGHT.
+ *  - input.strafe: +1 = RIGHT (D / stick right), -1 = LEFT. input.forward: +1 = up/W.
+ *  - bank > 0 = LEFT wing down (three.js rotation.z > 0 on a -z facing model), bank < 0 = right wing down.
+ *  - the dragon always banks INTO the turn, so sign(bank) == sign(yaw rate) and left input gives bank > 0.
+ */
 export const TAME_STEPS = 3;       // feeding presses needed
 export const TAME_DECAY = 0.08;    // progress lost per second after the grace period
 export const TAME_GRACE = 5;
@@ -51,7 +58,7 @@ function steer(d, dt, tx, tz, alt, speedTarget, { descend = false } = {}) {
   const turn = d.def.turn * (0.5 + 0.5 * clamp(d.speed / d.def.cruise, 0, 1)) * dt;
   const before = d.yaw;
   d.yaw = turnToward(d.yaw, want, turn);
-  d.bank = approach(d.bank, clamp(-wrap(d.yaw - before) / Math.max(dt, 1e-3) * 0.45, -0.75, 0.75), 4, dt);
+  d.bank = approach(d.bank, clamp(wrap(d.yaw - before) / Math.max(dt, 1e-3) * 0.45, -0.75, 0.75), 4, dt);   // turning left (yaw up) = bank left (+)
   const wantPitch = descend ? -0.38 : clamp((alt - d.y) * 0.08, -0.5, 0.6);
   d.pitch = approach(d.pitch, wantPitch, 1.8, dt);
   d.speed = approach(d.speed, speedTarget, 0.9, dt);
@@ -171,15 +178,15 @@ function stepRidden(d, dt, ctx) {
     if (i.jump) takeoff(d, 9);
     return;
   }
-  const throttle = i.forward > 0.2 ? (i.sprint ? def.boost : 1) : i.forward < -0.2 ? 0.2 : 0.55 / 1;
-  const target = def.speed * (i.forward > 0.2 ? throttle : i.forward < -0.2 ? 0.2 : 0.55);
+  const throttle = i.glide ? 0.55 : i.forward > 0.2 ? (i.sprint ? def.boost : 1) : i.forward < -0.2 ? 0.2 : 0.55 / 1;
+  const target = def.speed * (i.glide ? 0.55 : i.forward > 0.2 ? throttle : i.forward < -0.2 ? 0.2 : 0.55);
   d.speed = approach(d.speed, target, i.forward > 0.2 ? 0.8 : 0.6, dt);
   // Steering: the dragon turns toward where the rider looks; A and D add a banked turn.
   const before = d.yaw;
   const wantYaw = look.yaw - i.strafe * 0.9;
   const turn = def.turn * (0.45 + 0.55 * clamp(d.speed / def.cruise, 0, 1.2)) * dt;
   d.yaw = turnToward(d.yaw, wantYaw, turn);
-  d.bank = approach(d.bank, clamp(-wrap(d.yaw - before) / Math.max(dt, 1e-3) * 0.5, -0.9, 0.9), 4, dt);
+  d.bank = approach(d.bank, clamp(wrap(d.yaw - before) / Math.max(dt, 1e-3) * 0.5 - i.strafe * 0.35, -0.9, 0.9) * (ctx.bankScale ?? 1), 4, dt);   // left input (strafe<0) = bank left (+)
   const wantPitch = clamp(look.pitch + (i.jump ? 0.35 : 0) - (i.crouch ? 0.4 : 0), -1.2, 1.1);
   d.pitch = approach(d.pitch, wantPitch, 2.0, dt);
   const touching = flyForward(d, world, dt);

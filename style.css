@@ -131,3 +131,15 @@ button.link { background: none; border: 0; color: inherit; opacity: .65; text-de
 .bm-row { display: flex; align-items: center; gap: 6px; opacity: .55; }
 .bm-row.found { opacity: 1; }
 .bm-row i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+
+/* Dragon HUD: shown instead of the building buttons while riding. */
+body.riding #b-break, body.riding #b-place, body.riding #b-jump, body.riding #b-sprint, body.riding #b-crouch, body.riding #b-interact, body.riding #crosshair, body.riding #hotbar { display: none !important; }
+#dragon-hud { display: none; }
+body.riding #dragon-hud:not([hidden]) { display: block; }
+#dragon-hud .act { width: calc(62px * var(--dz, 1)); height: calc(62px * var(--dz, 1)); opacity: var(--dop, 1); }
+#d-up { right: var(--pad); bottom: 130px; } #d-down { right: var(--pad); bottom: 50px; }
+#d-boost { right: calc(var(--pad) + 76px); bottom: 90px; } #d-glide { right: calc(var(--pad) + 76px); bottom: 170px; }
+#d-off { right: calc(var(--pad) + 4px); top: 70px; background: rgba(255, 170, 40, .4); }
+body.riding.dleft #d-up, body.riding.dleft #d-down, body.riding.dleft #d-boost, body.riding.dleft #d-glide { right: auto; left: calc(var(--pad) + 150px); }
+body.riding.dleft #d-boost, body.riding.dleft #d-glide { left: calc(var(--pad) + 226px); }
+#dragon-menu { margin-top: 8px; } #dragon-menu summary { cursor: pointer; font-weight: 700; }

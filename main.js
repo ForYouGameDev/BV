@@ -48,6 +48,19 @@ const storage = {
   set(key, value) { try { localStorage.setItem(key, value); } catch { /* private mode */ } },
 };
 
+// Dragon controls (separate from player controls; saved on this device).
+const dragonCfg = { sens: 1, bank: 1, invertY: false, size: 1, opacity: 1, left: false };
+try { Object.assign(dragonCfg, JSON.parse(storage.get('bv.dragonCfg', '{}'))); } catch { /* defaults */ }
+function applyDragonCfg() {
+  document.documentElement.style.setProperty('--dz', dragonCfg.size);
+  document.documentElement.style.setProperty('--dop', dragonCfg.opacity);
+  document.body.classList.toggle('dleft', dragonCfg.left);
+  for (const el of document.querySelectorAll('[data-d]')) {
+    const k = el.dataset.d; if (el.type === 'checkbox') el.checked = !!dragonCfg[k]; else el.value = dragonCfg[k];
+  }
+  for (const el of document.querySelectorAll('[data-dv]')) el.textContent = Number(dragonCfg[el.dataset.dv]).toFixed(2);
+}
+let wasRiding = false;
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -191,7 +204,7 @@ function setState(next) {
 
 const actions = {
   playing: () => state === 'playing',
-  look: (dx, dy) => { if (state === 'playing') look(session.player, dx, dy); },
+  look: (dx, dy) => { if (state === 'playing') { const r = dragons?.mounted; look(session.player, dx * (r ? dragonCfg.sens : 1), dy * (r ? dragonCfg.sens * (dragonCfg.invertY ? -1 : 1) : 1)); } },
   select: (i) => { hud.select(i); if (state === 'playing') sound.play('hotbar_select'); },
   cycle: (s) => { hud.cycle(s); if (state === 'playing') sound.play('hotbar_select'); },
   pick: () => {
@@ -471,7 +484,12 @@ renderer.setAnimationLoop((now) => {
     };
     if (!dragons.mounted) updatePlayer(player, controls, voxels, dt);
     profiler.begin('update');
-    dragons.update(dt, player, controls);
+    const riding = !!dragons.mounted;
+    if (riding !== wasRiding) {            // HUD swap: release every held touch/key so nothing sticks
+      wasRiding = riding; touch.reset(); desktop.reset();
+      document.body.classList.toggle('riding', riding); $('dragon-hud').hidden = !riding;
+    }
+    dragons.update(dt, player, { ...controls, glide: b.glide && riding }, { bankScale: dragonCfg.bank });
     profiler.end('update');
     if (wasGround && player.vel.y > 5) sound.play('jump', 0.8);
     if (!wasGround && player.onGround && fallSpeed < -9) sound.play(fallSpeed < -18 ? 'land_hard' : 'land', Math.min(1, -fallSpeed / 25));
@@ -677,3 +695,11 @@ for (const el of gfxControls) {
 }
 quality.onChange(syncGraphicsControls);
 syncGraphicsControls();
+
+for (const el of document.querySelectorAll('[data-d]')) {
+  el.addEventListener('input', () => {
+    dragonCfg[el.dataset.d] = el.type === 'checkbox' ? el.checked : Number(el.value);
+    storage.set('bv.dragonCfg', JSON.stringify(dragonCfg)); applyDragonCfg();
+  });
+}
+applyDragonCfg();

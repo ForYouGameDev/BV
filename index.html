@@ -67,6 +67,20 @@
         <select id="g-trees" data-q="trees"><option value="0">Low (thin leaves)</option><option value="1">Medium</option><option value="2">High (full leaves)</option></select>
         <small>Changing any value sets Graphics to CUSTOM. The game may also lower some values by itself if it runs slowly (Performance menu).</small>
       </details>
+      <details id="dragon-menu">
+        <summary>Dragon controls</summary>
+        <label for="dr-sens">Look sensitivity: <b data-dv="sens"></b></label>
+        <input id="dr-sens" data-d="sens" type="range" min="0.4" max="2" step="0.05">
+        <label for="dr-bank">Bank strength: <b data-dv="bank"></b></label>
+        <input id="dr-bank" data-d="bank" type="range" min="0.3" max="1.5" step="0.05">
+        <label class="row"><input id="dr-inv" data-d="invertY" type="checkbox"> Invert up/down (look)</label>
+        <label for="dr-size">Button size: <b data-dv="size"></b></label>
+        <input id="dr-size" data-d="size" type="range" min="0.8" max="1.5" step="0.05">
+        <label for="dr-op">Button opacity: <b data-dv="opacity"></b></label>
+        <input id="dr-op" data-d="opacity" type="range" min="0.3" max="1" step="0.05">
+        <label class="row"><input id="dr-left" data-d="left" type="checkbox"> Swap buttons to the left side</label>
+        <small>Only used while riding a dragon. Left = left turn and left bank, always.</small>
+      </details>
       <details id="perf-menu">
         <summary>Performance</summary>
         <label class="row"><input id="p-auto" type="checkbox"> Auto optimization</label>
@@ -111,6 +125,13 @@
       <button class="act" id="b-sprint" data-toggle="sprint" aria-pressed="false">Sprint</button>
       <button class="act" id="b-interact" data-tap="interact" style="display:none">Dragon</button>
       <button class="act" id="b-crouch" data-toggle="crouch" aria-pressed="false">Crouch</button>
+      <div id="dragon-hud" hidden>
+        <button class="act dz" id="d-up" data-hold="jump">Ascend</button>
+        <button class="act dz" id="d-down" data-hold="crouch">Descend</button>
+        <button class="act dz" id="d-boost" data-hold="sprint">Boost</button>
+        <button class="act dz" id="d-glide" data-toggle="glide" aria-pressed="false">Glide</button>
+        <button class="act dz" id="d-off" data-tap="interact">Dismount</button>
+      </div>
     </div>
     <button id="pause" aria-label="Pause">❚❚</button>
     <button id="test-btn" aria-label="Test panel">TEST</button>

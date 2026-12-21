@@ -164,7 +164,7 @@ export function createDragons({ scene, camera, voxels, rng = Math.random }) {
         decayTaming(d, step, clock);
         d.t += step;
         if (d.anim.jaw > 0) d.anim.jaw = Math.max(0, d.anim.jaw - step * 1.5);
-        stepDragon(d, step, { world, rng, player: pl, input: d === mounted ? input : null, look });
+        stepDragon(d, step, { world, rng, player: pl, input: d === mounted ? input : null, look, bankScale: extra.bankScale ?? 1 });
         track(d, dist);
         if (visible) place(d);
       }
@@ -200,7 +200,7 @@ export function createDragons({ scene, camera, voxels, rng = Math.random }) {
       camState.look.lerp(focus.clone().addScaledVector(view, 6 * s), 1 - Math.exp(-dt * 7));
       camera.position.copy(camState.pos);
       camera.lookAt(camState.look);
-      camera.rotateZ(-d.bank * 0.25);
+      camera.rotateZ(d.bank * 0.25);   // roll WITH the dragon (same sign as model rotation.z), never against it
       const wantFov = baseFov + clamp(speed01 - 0.4, 0, 1.3) * 12;
       if (Math.abs(camera.fov - wantFov) > 0.05) { camera.fov += (wantFov - camera.fov) * (1 - Math.exp(-dt * 3)); camera.updateProjectionMatrix(); }
       return true;

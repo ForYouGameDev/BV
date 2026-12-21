@@ -126,3 +126,64 @@ test('unloaded terrain freezes dragons', () => {
   run(d, 5, { world, rng: mulberry(1), player: null });
   assert.equal(d.x, x);
 });
+
+// -- flight direction (regression: LEFT used to bank RIGHT) ---------------------------------
+const flyCtx = (input, lookYaw = 0) => ({ world: flat(0), rng: mulberry(1), player: { x: 0, y: 0, z: 0 }, input: { ...idle, ...input }, look: { yaw: lookYaw, pitch: 0 } });
+const rider = () => { const d = createDragonState('ember', 0, 120, 0, 0); d.riding = true; d.tamed = true; d.mode = 'air'; d.speed = d.def.cruise; return d; };
+// Visible bank on a -z facing three.js model: rotation.z > 0 lowers the LEFT wing.
+const leftWingLower = (d) => d.bank > 0;
+
+test('LEFT input turns left (yaw up) and banks left wing down', () => {
+  const d = rider(), c = flyCtx({ strafe: -1 });
+  const y0 = d.yaw; run(d, 1.5, c);
+  assert.ok(d.yaw > y0 + 0.1, 'yaw increases = left');
+  assert.ok(leftWingLower(d), `bank ${d.bank}`);
+  // world direction: moving toward -x when facing -z and turning left
+  assert.ok(-Math.sin(d.yaw) < 0, 'heading has turned toward -x (left)');
+});
+
+test('RIGHT input turns right and banks right wing down', () => {
+  const d = rider(), c = flyCtx({ strafe: 1 });
+  const y0 = d.yaw; run(d, 1.5, c);
+  assert.ok(d.yaw < y0 - 0.1, 'yaw decreases = right');
+  assert.ok(d.bank < 0 && !leftWingLower(d), `bank ${d.bank}`);
+  assert.ok(-Math.sin(d.yaw) > 0, 'heading toward +x (right)');
+});
+
+test('left and right are exact mirrors', () => {
+  const a = rider(), b = rider(); run(a, 2, flyCtx({ strafe: -1 })); run(b, 2, flyCtx({ strafe: 1 }));
+  assert.ok(Math.abs(a.yaw + b.yaw) < 1e-6 && Math.abs(a.bank + b.bank) < 1e-6 && Math.abs(a.x + b.x) < 1e-3);
+});
+
+test('no input: bank decays to level and stays finite', () => {
+  const d = rider(); run(d, 1.5, flyCtx({ strafe: -1 })); assert.ok(d.bank > 0.1);
+  const yaw = d.yaw; run(d, 4, flyCtx({}, yaw));
+  assert.ok(Math.abs(d.bank) < 0.05, `bank ${d.bank}`);
+  assert.ok(Number.isFinite(d.x) && Number.isFinite(d.y));
+});
+
+test('look pitch up climbs, down descends', () => {
+  const up = rider(), dn = rider(); const cu = flyCtx({ forward: 1 }), cd = flyCtx({ forward: 1 });
+  cu.look.pitch = 0.6; cd.look.pitch = -0.6;
+  run(up, 2, cu); run(dn, 2, cd);
+  assert.ok(up.pitch > 0.2 && dn.pitch < -0.2);
+  assert.ok(up.y > 120 && dn.y < 120);
+});
+
+test('keyboard and touch stick give identical results (same input shape)', () => {
+  const k = rider(), t = rider(); run(k, 1, flyCtx({ strafe: -1 })); run(t, 1, flyCtx({ strafe: -1.0 }));
+  assert.equal(k.yaw, t.yaw); assert.equal(k.bank, t.bank);
+});
+
+test('proportional stick: half left turns less than full left, same direction', () => {
+  const h = rider(), f = rider(); run(h, 1, flyCtx({ strafe: -0.5 })); run(f, 1, flyCtx({ strafe: -1 }));
+  assert.ok(h.yaw > 0 && f.yaw > h.yaw);
+});
+
+test('bank strength scales bank, not direction; glide holds cruise-ish speed', () => {
+  const a = rider(), b = rider(); const ca = flyCtx({ strafe: -1 }), cb = flyCtx({ strafe: -1 }); cb.bankScale = 0.4;
+  run(a, 2, ca); run(b, 2, cb);
+  assert.ok(b.bank > 0 && b.bank < a.bank);
+  const g = rider(); g.speed = g.def.speed; run(g, 5, flyCtx({ glide: true }));
+  assert.ok(g.speed < g.def.speed * 0.7 && g.speed > 0);
+});

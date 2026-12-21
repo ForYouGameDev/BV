@@ -139,3 +139,11 @@ Tested = 81 unit tests (incl. tests/biomes.test.mjs) + browser run per biome wit
 | Biome scale x2.5 (1-3 km), soft patchy borders, wandering borders, rare biomes ramp in softly, volcano/dragon land raised, autumn and acacia colours | yes | top-down colour map of all 20 biomes checked by eye (scratch tool, not shipped); all 20 found within 5 km on 5 seeds (unit test uses 9 km); balance test over 36 km |
 | Shadows only on ground by default (trees cast, but leaves/logs not darkened), shadow darkness slider | yes | unit tests; screenshots on a phone from the user |
 | World about 316 x 316 km | no edge; generation is unbounded | loaded and drew at 158 km (software GL); full crossing not tested |
+
+## Dragon controls fix + Dragon HUD (prompt 2, part 1)
+| Item | Status |
+|---|---|
+| Left/right inversion (bank sign + camera roll) | Fixed in sim; 8 unit tests pass |
+| Separate Dragon HUD + settings | Implemented; HUD swap checked in software-GL browser |
+| Phone feel / real multitouch | Not tested |
+| Ecosystem/wildlife, underwater life, fantasy creatures, taller trees, species commands, seasons | NOT done in this pass |
