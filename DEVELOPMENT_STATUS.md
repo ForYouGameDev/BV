@@ -157,3 +157,12 @@ Tested = 81 unit tests (incl. tests/biomes.test.mjs) + browser run per biome wit
 | Tall/giant/legendary trees | Implemented; reach tested |
 | Default Medium (radius 6, 120%, trees medium) | Done, test updated |
 | Phone performance, sounds, coral/kelp, depth fog, taming, seasons | Not done / not measured |
+
+## Rendering optimisation, part 1: far terrain (prompt 3)
+| Item | Status |
+|---|---|
+| Far terrain quadtree LOD (same world data, skirts, cache, background worker) | Implemented; 6 unit tests; 2 browser comparisons |
+| Far terrain distance setting + test panel stats | Done |
+| Greedy meshing / face culling / chunk borders | Already existed (earlier tests) |
+| Occlusion culling, tree LOD/impostors, instancing, combined meshes, LOD cross-fade | NOT done |
+| Phone performance of far terrain | Not measured |

@@ -50,6 +50,18 @@ function texel(name, x, y) {
   }
 }
 
+const avgCache = new Map();
+/** Average colour (0..1 r,g,b) of a tile's visible texels. Used by the far terrain so distant ground matches the voxel textures. */
+export function tileAverage(name) {
+  let v = avgCache.get(name);
+  if (v) return v;
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) { const t = texel(name, x, y); if (t[3] > 100) { r += t[0]; g += t[1]; b += t[2]; n++; } }
+  v = n ? [r / n / 255, g / n / 255, b / n / 255] : [0.5, 0.5, 0.5];
+  avgCache.set(name, v);
+  return v;
+}
+
 export function tileIndex(name) {
   const i = TILE_NAMES.indexOf(name);
   if (i < 0) throw new Error(`Unknown texture tile: ${name}`);

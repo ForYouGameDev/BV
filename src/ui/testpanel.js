@@ -11,7 +11,7 @@ import { SPECIES } from '../wildlife/species.js';
 const pad = (n) => String(Math.floor(n)).padStart(2, '0');
 const clock = (h) => `${pad(h)}:${pad((h % 1) * 60)}`;
 
-export function createTestPanel({ root, getEnv, getSession, quality, ambience, sound, getStats, actions, getDragons, getWildlife, testSound, getSpace, perfTools, biomeTools }) {
+export function createTestPanel({ root, getEnv, getSession, quality, ambience, sound, getStats, actions, getDragons, getWildlife, getFar, testSound, getSpace, perfTools, biomeTools }) {
   const syncs = [];       // functions that refresh controls from the game state
   let open = false, timer = 0;
 
@@ -274,6 +274,16 @@ export function createTestPanel({ root, getEnv, getSession, quality, ambience, s
     readout(b, 'Nearest', () => { const s = getSession(); const d = s && dr()?.nearest(s.player, 80); return d ? `${d.def.name} · ${d.tamed ? 'tamed' : `wild ${Math.round(d.tameProgress * 100)}%`} · ${d.mode} · ${Math.hypot(d.x - s.player.pos.x, d.z - s.player.pos.z).toFixed(0)} m` : 'none'; });
     readout(b, 'Riding', () => { const d = dr()?.mounted; return d ? `${d.def.name} · ${d.speed.toFixed(1)} m/s · alt ${d.y.toFixed(0)} · ${d.mode}` : 'no'; });
     b.append(el('div', 'tp-note', 'Wild dragons wander, circle and land. Walk close and press E (or Feed) three times to tame one, then E again to ride. Look to steer, W throttle, Shift boost, Space climb, C dive. Land slowly to dismount. Dragons are not saved yet (no save system).'));
+  });
+
+  // ---- Far terrain ------------------------------------------------------------------------
+  section('Far terrain', (b) => {
+    const ft = () => getFar?.();
+    readout(b, 'Reach', () => { const f = ft()?.stats(); return f?.enabled ? `${Math.round(f.maxDist)} m from you` : 'off (Pause > Graphics > Far terrain)'; });
+    readout(b, 'Tiles', () => { const f = ft()?.stats(); return f ? `${f.visible} drawn / ${f.tiles} cached · ${f.building} building` : '–'; });
+    readout(b, 'Tile sizes drawn', () => { const f = ft()?.stats(); return f ? Object.entries(f.byLod).map(([s, n]) => `${s} m x${n}`).join(' · ') || '–' : '–'; });
+    readout(b, 'Far triangles', () => { const f = ft()?.stats(); return f ? `${f.triangles} · geometry ~${f.geometryKB} KB · avg build ${f.built ? (f.ms / f.built).toFixed(1) : '–'} ms (worker)` : '–'; });
+    b.append(el('div', 'tp-note', 'Distant terrain is a picture of the same procedural world (same heights, same block colours), drawn beyond the editable voxel chunks. Chunks are never replaced in data; sky islands and caverns only appear as voxel chunks.'));
   });
 
   // ---- Wildlife ---------------------------------------------------------------------------

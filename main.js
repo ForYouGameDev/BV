@@ -28,6 +28,7 @@ import { createEnvironment } from './src/environment/environment.js';
 import { createTestPanel } from './src/ui/testpanel.js';
 import { createDragons } from './src/dragons/dragons.js';
 import { createWildlife } from './src/wildlife/wildlife.js';
+import { createFarTerrain } from './src/world/farterrain.js';
 import { MATERIALS, CATALOG } from './src/audio/catalog.js';
 import { BIOMES } from './src/world/biomes/registry.js';
 import { createShadows } from './src/sky/shadows.js';
@@ -134,7 +135,7 @@ const applyScale = () => {
   renderer.setPixelRatio(Math.max(0.5, Math.min(devicePixelRatio, 1.5) * quality.values.scale));
   renderer.setSize(innerWidth, innerHeight, false);
 };
-let wildlife = null;
+let wildlife = null, farTerrain = null;
 let stride = 0, wasGround = true, inWater = false, env = null, dragons = null, lastPrompt = '';
 
 const hud = createHud({ hotbar: $('hotbar'), toast: $('toast'), debug: $('debug') }, atlasCanvas);
@@ -265,6 +266,7 @@ const panel = createTestPanel({
   actions: { setFly, groundPlayer },
   getDragons: () => dragons,
   getWildlife: () => wildlife,
+  getFar: () => farTerrain,
   getSpace: () => lastSpace,
   biomeTools: {
     getBiomes: () => biomes, getDiscovery: () => discovery, getParticles: () => particles,
@@ -298,6 +300,7 @@ function applyVegetation() {
   shadows?.setTreeShadows(q.shadowTrees);
   particles?.setBudget(Math.min(2, q.density));
   wildlife?.setAmount(q.animals ?? 0.7);
+  farTerrain?.configure(radius, q.farDist ?? 0);
 }
 
 function applyRadius(value) {
@@ -312,7 +315,7 @@ function applyRadius(value) {
 function quit() {
   shadows?.dispose(); shadows = null;
   discovery?.flush(); particles?.dispose(); particles = null; biomes = null; biomeMap?.close();
-  dragons?.dispose(); dragons = null; wildlife?.dispose(); wildlife = null; env?.dispose(); env = null;
+  dragons?.dispose(); dragons = null; wildlife?.dispose(); wildlife = null; farTerrain?.dispose(); farTerrain = null; session?.farPool?.terminate(); env?.dispose(); env = null;
   panel?.close();
   session?.save.close();
   session?.pool.terminate();
@@ -369,6 +372,7 @@ function start() {
       env.setBiomeAudio(biomes.audio);
       env.weather.setBias((n) => biomes.weatherBias(n));
       particles = createBiomeParticles(scene);
+      farTerrain = createFarTerrain({ scene, pool: session.farPool });
       applyVegetation();
       biomes.snap(session.player.pos.x, session.player.pos.y, session.player.pos.z);
       safeSpot = { x: session.player.pos.x, y: session.player.pos.y, z: session.player.pos.z };
@@ -407,12 +411,18 @@ function start() {
     onStatus: (st) => hud.message(st.ok ? 'Saved again' : st.message),
   });
   voxels.onEdit(() => { editStamp++; });
-  session = { voxels, pool, streamer, player: null, seed, heightAt, save, generator };
+  // A second, single worker builds far-terrain tiles so they never queue behind chunk generation.
+  const farPool = createWorkerPool({
+    size: 1,
+    make: () => new Worker(new URL('./src/terrain/worker.js', import.meta.url), { type: 'module' }),
+    init, inline: (msg) => { if (!inlineReady && msg.type !== 'init') { handleWorld(init); } inlineReady = true; return handleWorld(msg)[0]; },
+  });
+  session = { voxels, pool, farPool, streamer, player: null, seed, heightAt, save, generator };
   applyRadius(radius);
   // Saved block changes must be known before any chunk is built, so read the save first.
   save.load()
     .catch(() => hud.message('Saved changes could not be read: saving is off for this session'))
-    .finally(() => { if (session?.pool === pool && !pool.start()) console.warn('Web Workers unavailable: world runs on the main thread.'); });
+    .finally(() => { if (session?.pool === pool) farPool.start(); if (session?.pool === pool && !pool.start()) console.warn('Web Workers unavailable: world runs on the main thread.'); });
 }
 
 /** Runs an action once on press, then repeats while held. */
@@ -466,6 +476,9 @@ renderer.setAnimationLoop((now) => {
   profiler.begin('env');
   player.drift = env.update(dt, player, voxels);
   profiler.end('env');
+  profiler.begin('far');
+  farTerrain?.update(player.pos.x, player.pos.z, env.tint, dt);
+  profiler.end('far');
   profiler.begin('shadows');
   shadows?.update(dt, { state: env.state, weather: env.weather.values, focus: player.pos, underground: biomes?.underground ?? false, adaptiveLevel: adaptive.level, frameDt: dt });
   profiler.end('shadows');
@@ -687,13 +700,13 @@ $('intro').addEventListener('click', () => $('intro').remove());
 
 // Read-only hook for the automated browser test (tests/smoke.mjs).
 if (new URLSearchParams(location.search).has('test')) {
-  globalThis.__blockverse = () => ({ state, session, sound, env, dragons, wildlife: () => wildlife, ambience, shadows: () => shadows, biomes: () => biomes, discovery: () => discovery, particles: () => particles, generator: () => session && session.generator, space: () => lastSpace, quality, panel, renderer, scene, camera, block: hud.current(), perf, profiler, adaptive, scheduler, dashboard, contextLost: () => contextLost });
+  globalThis.__blockverse = () => ({ state, session, sound, env, dragons, wildlife: () => wildlife, farTerrain: () => farTerrain, ambience, shadows: () => shadows, biomes: () => biomes, discovery: () => discovery, particles: () => particles, generator: () => session && session.generator, space: () => lastSpace, quality, panel, renderer, scene, camera, block: hud.current(), perf, profiler, adaptive, scheduler, dashboard, contextLost: () => contextLost });
 }
 
 
 // ---- graphics details in the pause menu: every control is bound to one quality value (data-q)
 const gfxControls = [...document.querySelectorAll('[data-q]')];
-const shownValue = (key, v) => (key === 'scale' ? `${Math.round(v * 100)}%` : key === 'density' || key === 'plants' || key === 'shadowDark' || key === 'animals' ? `${Math.round(v * 100)}%` : String(v));
+const shownValue = (key, v) => (key === 'farDist' ? (v ? `${v} m` : 'off') : key === 'scale' ? `${Math.round(v * 100)}%` : key === 'density' || key === 'plants' || key === 'shadowDark' || key === 'animals' ? `${Math.round(v * 100)}%` : String(v));
 function syncGraphicsControls() {
   const v = quality.base;           // what the player chose (automatic reductions are not shown as the choice)
   for (const el of gfxControls) {

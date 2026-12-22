@@ -139,7 +139,7 @@ export function createEnvironment({ scene, camera, renderer, streamer, sound, am
     streamer.setTint(tint[0], tint[1], tint[2]);
 
     // Fog: distance fog thickens with weather; low mist hugs the ground.
-    const view = quality.values.radius * CHUNK, f = clamp(w.fog);
+    const view = quality.values.radius * CHUNK + (quality.values.farDist ?? 0), f = clamp(w.fog);
     viewFog.far = Math.max(22, view * 0.98 * (1 - 0.78 * f ** 0.8) * atmosphere.farScale);
     viewFog.near = viewFog.far * (0.55 - 0.5 * f);
     // Looking toward the sun the haze is warmer and brighter, exactly like the sky just above the horizon.

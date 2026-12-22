@@ -338,5 +338,12 @@ export function createGenerator(seedText) {
     return null;
   }
 
-  return { generateChunk, heightAt: (x, z) => column(x, z).h, findSpawn, biomeAt, climateAt, findBiome, treeAt, structuresNear: features.structuresNear, column };
+  /** One terrain column as the far-terrain mesher needs it: height, top block, forest cover, biome. Same data as generateChunk. */
+  function farSample(x, z) {
+    const col = column(x, z), sf = surface(col, x, z), b = BIOMES[col.eff];
+    const cover = col.h > SEA && !col.lava && b.trees.kinds.length ? Math.min(1, b.trees.density * (0.15 + 1.1 * forest(x, z))) : 0;
+    return { h: col.h, top: sf.top, lava: !!col.lava, cover, biome: b.id, trees: b.trees.kinds.length ? b.trees.kinds[0][0] : null };
+  }
+
+  return { generateChunk, farSample, heightAt: (x, z) => column(x, z).h, findSpawn, biomeAt, climateAt, findBiome, treeAt, structuresNear: features.structuresNear, column };
 }

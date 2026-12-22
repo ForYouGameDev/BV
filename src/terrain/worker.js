@@ -1,6 +1,7 @@
 /** World worker: terrain generation and chunk meshing, off the main thread. */
 import { createGenerator } from './generator.js';
 import { meshChunk } from '../world/mesher.js';
+import { buildFarTile } from '../world/farbuild.js';
 
 let generator = null;
 
@@ -22,6 +23,11 @@ export function handle(msg) {
     const transfer = [];
     for (const part of [result.solid, result.water, result.plant]) for (const a of Object.values(part)) transfer.push(a.buffer);
     return [{ type: 'mesh', id: msg.id, cx: msg.cx, cz: msg.cz, result, ms: performance.now() - t }, transfer];
+  }
+  if (msg.type === 'far') {
+    const t = performance.now();
+    const tile = buildFarTile(generator, msg.x0, msg.z0, msg.size);
+    return [{ type: 'far', id: msg.id, key: msg.key, ...tile, ms: performance.now() - t }, [tile.pos.buffer, tile.col.buffer]];
   }
   return [{ type: 'failed', id: msg.id }, []];
 }
