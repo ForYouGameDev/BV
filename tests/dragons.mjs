@@ -34,6 +34,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(url);
+  await page.click('#m-play');
   await page.fill('#seed', 'dragons');
   await page.click('#start .primary');
   await page.waitForFunction(() => globalThis.__blockverse().state === 'playing', null, { timeout: 120000 });

@@ -38,6 +38,7 @@ async function open(options) {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(url);
+  await page.click('#m-play');
   await page.fill('#seed', 'smoke');
   await page.click('#start .primary');
   await page.waitForFunction(() => globalThis.__blockverse().state === 'playing', null, { timeout: 90000 });
@@ -102,12 +103,20 @@ try {
     await touch('touchEnd', []);
     await phone.waitForTimeout(400);
   };
-  const n0 = await edits(phone);
+  // Compare the aimed block itself (total block counts also change while chunks stream in).
+  const aim = () => phone.evaluate(async () => {
+    const { target } = await import('/src/player/interaction.js'), s = globalThis.__blockverse().session, h = target(s.player, s.voxels);
+    return h ? { block: h.block, normal: h.normal, id: s.voxels.get(...h.block) } : null;
+  });
+  const at = (b) => phone.evaluate((c) => globalThis.__blockverse().session.voxels.get(...c), b);
+  const h0 = await aim();
+  assert.ok(h0, 'aiming at a block');
   await tap('#b-break');
-  const n1 = await edits(phone);
-  assert.ok(n1 < n0, 'break removes a block');
+  assert.notEqual(await at(h0.block), h0.id, 'break removes a block');
+  const h1 = await aim();
   await tap('#b-place');
-  assert.ok(await edits(phone) > n1, 'place adds a block');
+  const spot = h1.block.map((c, i) => c + h1.normal[i]);
+  assert.ok((await at(spot)) !== 0, 'place adds a block');
   await tap('#b-crouch');
   assert.equal(await phone.getAttribute('#b-crouch', 'aria-pressed'), 'true');
   await tap('#b-crouch');

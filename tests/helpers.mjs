@@ -36,6 +36,7 @@ export async function openGame(browser, url, errors, { seed = 'perf', radius = 3
   await page.goto(url);
   await page.evaluate(([q, r]) => { localStorage.setItem('blockverse.quality', JSON.stringify({ preset: 'CUSTOM', cloud: 0, weather: 0, density: 0.5, scale: 0.5, radius: r })); }, [quality, radius]);
   await page.reload();
+  await page.click('#m-play');
   await page.fill('#seed', seed);
   await page.click('#start .primary');
   await page.waitForFunction(() => globalThis.__blockverse().state === 'playing', null, { timeout: 120000 });

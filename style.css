@@ -143,3 +143,43 @@ body.riding #dragon-hud:not([hidden]) { display: block; }
 body.riding.dleft #d-up, body.riding.dleft #d-down, body.riding.dleft #d-boost, body.riding.dleft #d-glide { right: auto; left: calc(var(--pad) + 150px); }
 body.riding.dleft #d-boost, body.riding.dleft #d-glide { left: calc(var(--pad) + 226px); }
 #dragon-menu { margin-top: 8px; } #dragon-menu summary { cursor: pointer; font-weight: 700; }
+
+/* ---- REWORLD cinematic menu (the game world renders behind it) ---- */
+#menu { align-items: flex-start; justify-content: safe center; }
+body.scene-on #menu { background: transparent; }
+#menu { transition: background .9s; }
+.m-side { display: flex; flex-direction: column; gap: 14px; width: min(340px, 100%); margin-left: clamp(0px, 4vw, 56px); }
+.m-brand h1 { font-size: clamp(38px, 8vh, 64px); letter-spacing: .12em; font-weight: 800; text-shadow: 0 2px 14px rgba(40, 70, 140, .55); }
+.m-brand h1 span { color: #ff9ec6; }
+.m-tag { letter-spacing: .32em; font-size: 12px; font-weight: 700; color: #e9f2ff; text-shadow: 0 1px 8px rgba(30, 50, 110, .7); }
+.m-panel { display: flex; flex-direction: column; gap: 9px; padding: 16px; border-radius: 18px; background: rgba(238, 246, 255, .16);
+  border: 1px solid rgba(255, 255, 255, .38); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 8px 32px rgba(30, 60, 120, .25); }
+.m-panel[hidden] { display: none; }
+.m-panel h2 { font-size: 18px; letter-spacing: .1em; }
+.m-panel label { font-size: 13px; font-weight: 600; }
+.m-panel input:not([type="range"]):not([type="checkbox"]), .m-panel select { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--edge); background: rgba(10, 20, 44, .45); color: inherit; }
+.m-btn { min-height: 46px; padding: 0 14px; border-radius: 12px; font-weight: 800; letter-spacing: .12em; background: rgba(14, 24, 52, .5); border: 1px solid rgba(255, 255, 255, .35); transition: transform .1s, background .2s; }
+.m-btn:hover { background: rgba(60, 100, 190, .6); }
+.m-btn:active { transform: scale(.97); }
+.m-btn.primary { background: linear-gradient(135deg, #ff8fbc, #ffb4d2); color: #3a1230; border-color: transparent; }
+.m-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.m-mode { display: flex; flex-direction: column; gap: 2px; padding: 10px; text-align: left; font-weight: 800; background: rgba(14, 24, 52, .45); }
+.m-mode small { font-weight: 500; opacity: .8; font-size: 11px; }
+.m-mode.on { border-color: #ff9ec6; background: rgba(255, 140, 190, .3); }
+.m-mode:disabled { opacity: .45; cursor: not-allowed; }
+.m-check { display: flex; align-items: center; gap: 8px; }
+#start { display: flex; flex-direction: column; gap: 9px; }
+#start .link, .m-panel .link { background: none; border: 0; text-decoration: underline; font-size: 12px; opacity: .8; }
+.m-panel small { opacity: .8; font-size: 12px; }
+#b-view { top: 56px; right: var(--pad); width: 52px; height: 40px; border-radius: 10px; font-size: 11px; }
+/* Phones in portrait: the panel sits at the bottom so the characters stay visible above it. */
+@media (max-width: 760px) and (orientation: portrait) {
+  #menu { align-items: stretch; justify-content: flex-end; padding-bottom: 14px; }
+  .m-side { width: 100%; margin: 0; gap: 8px; }
+  .m-brand { text-align: center; position: fixed; top: 14px; left: 0; right: 0; }
+  .m-panel { max-height: 52vh; overflow: auto; }
+}
+/* Short landscape phones: compact brand */
+@media (max-height: 420px) { .m-brand h1 { font-size: 32px; } .m-panel { padding: 10px; gap: 6px; } .m-btn { min-height: 38px; } }
+#menu-fade { position: fixed; inset: 0; z-index: 15; background: #fff4f8; opacity: 0; pointer-events: none; transition: opacity .55s; }
+#menu-fade.on { opacity: 1; }

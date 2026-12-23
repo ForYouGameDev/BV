@@ -56,8 +56,10 @@ test('quadtree covers the ring around the voxel area without overlap or gaps, an
   ft.configure(6, 384);
   const px = 100, pz = -300;
   for (let i = 0; i < 400; i++) ft.update(px, pz, [1, 1, 1]);
-  const vis = [...ft.tiles.values()].filter((t) => t.mesh?.visible);
+  const vis = ft.visibleTiles();
   assert.ok(vis.length > 10);
+  assert.ok(ft.stats().drawCalls <= 12 && ft.stats().drawCalls < vis.length / 4, `merged into ${ft.stats().drawCalls} draw calls for ${vis.length} tiles`);
+  assert.equal(ft.group.children.filter((m) => m.visible).length, ft.stats().drawCalls);
   // no overlap
   for (let i = 0; i < vis.length; i++) for (let j = i + 1; j < vis.length; j++) {
     const a = vis[i], b = vis[j];
@@ -83,7 +85,7 @@ test('moving only rebuilds what is new; off setting shows nothing; replaced tile
   ft.configure(6, 384);
   const pump = (n = 600) => { for (let i = 0; i < n; i++) { ft.update(0, 0, [1, 1, 1]); while (queue.length) queue.shift()(); } };
   pump(); const before = ft.stats().visible; assert.ok(before > 10);
-  const covered = (x, z) => [...ft.tiles.values()].some((t) => t.mesh?.visible && x >= t.x0 && x < t.x0 + t.size && z >= t.z0 && z < t.z0 + t.size);
+  const covered = (x, z) => ft.visibleTiles().some((t) => x >= t.x0 && x < t.x0 + t.size && z >= t.z0 && z < t.z0 + t.size);
   const pts = []; for (let ang = 0; ang < 360; ang += 5) for (let d = 150; d < 360; d += 30) pts.push([100 + Math.cos(ang * 0.01745) * d, Math.sin(ang * 0.01745) * d]);
   const was = pts.filter(([x, z]) => covered(x, z));
   assert.ok(was.length > 100);

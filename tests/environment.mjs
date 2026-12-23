@@ -35,6 +35,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning' && /shader|GLSL|WebGL/i.test(m.text())) errors.push(m.text()); });
   await page.goto(url);
+  await page.click('#m-play');
   await page.fill('#seed', 'sky');
   await page.click('#start .primary');
   await page.waitForFunction(() => globalThis.__blockverse().state === 'playing', null, { timeout: 120000 });

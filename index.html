@@ -17,19 +17,78 @@
   <canvas id="game"></canvas>
 
   <section id="menu" class="screen">
-    <h1>BLOCK<span>VERSE</span></h1>
-    <p>Explore. Dig. Build.</p>
-    <form id="start" class="panel">
-      <label for="seed">World seed</label>
-      <input id="seed" maxlength="32" autocomplete="off" placeholder="Leave empty for a random world">
-      <button type="submit" class="primary">Play</button>
-      <button type="button" id="erase" class="link">Erase saved changes for this seed</button>
-      <p id="error" role="alert"></p>
-      <small>Desktop: WASD move · Space jump · Shift sprint · C crouch · Left/right click break/place · Middle click pick · 1–9 blocks · Esc pause</small>
-      <small class="credit">Made by ShadowArc Games</small>
-    </form>
+    <div class="m-side">
+      <header class="m-brand">
+        <h1>RE<span>WORLD</span></h1>
+        <p class="m-tag">BUILD • EXPLORE • SURVIVE</p>
+      </header>
+
+      <nav id="m-nav" class="m-panel" data-panel="nav">
+        <button type="button" class="m-btn primary" data-go="play" id="m-play">PLAY</button>
+        <button type="button" class="m-btn" data-go="chars">CHARACTERS</button>
+        <button type="button" class="m-btn" data-go="settings">SETTINGS</button>
+        <button type="button" class="m-btn" data-go="credits">CREDITS</button>
+        <small class="credit">Made by ShadowArc Games</small>
+      </nav>
+
+      <div class="m-panel" data-panel="play" hidden>
+        <h2>Play</h2>
+        <div class="m-modes" role="group" aria-label="Game mode">
+          <button type="button" class="m-mode on" data-mode="creative">Creative<small>Build freely, fly, unlimited blocks</small></button>
+          <button type="button" class="m-mode" data-mode="survival" disabled>Survival<small>Not in the game yet</small></button>
+        </div>
+        <form id="start">
+          <label for="seed">World seed</label>
+          <input id="seed" maxlength="32" autocomplete="off" placeholder="Leave empty for a random world">
+          <button type="submit" class="primary m-btn">Start</button>
+          <button type="button" id="erase" class="link">Erase saved changes for this seed</button>
+          <p id="error" role="alert"></p>
+        </form>
+        <small>Desktop: WASD move · Space jump · Shift sprint · C crouch · V first/third person · Left/right click break/place · Middle click pick · 1–9 blocks · Esc pause</small>
+        <button type="button" class="m-btn" data-go="nav">Back</button>
+      </div>
+
+      <div class="m-panel" data-panel="chars" hidden>
+        <h2>Characters</h2>
+        <div class="m-modes" role="group" aria-label="Character">
+          <button type="button" class="m-mode" data-char="male">Male<small>Brown spiky hair, red scarf, cape</small></button>
+          <button type="button" class="m-mode" data-char="female">Female<small>Long hair, cherry blossoms, dress</small></button>
+        </div>
+        <label for="c-hair">Hair colour</label>
+        <select id="c-hair"><option value="brown">Brown</option><option value="black">Black</option><option value="blond">Blond</option><option value="pink">Pink</option><option value="blue">Blue</option><option value="silver">Silver</option></select>
+        <label for="c-skin">Skin tone</label>
+        <select id="c-skin"><option value="light">Light</option><option value="fair">Fair</option><option value="tan">Tan</option><option value="deep">Deep</option></select>
+        <label for="m-view">Camera</label>
+        <select id="m-view"><option value="first">First person</option><option value="third">Third person (behind)</option><option value="front">Third person (front)</option></select>
+        <small>The selected character is you in the game. Press V in the game to switch camera.</small>
+        <button type="button" class="m-btn" data-go="nav">Back</button>
+      </div>
+
+      <div class="m-panel" data-panel="settings" hidden>
+        <h2>Settings</h2>
+        <label for="m-volume">Master volume</label>
+        <input id="m-volume" type="range" min="0" max="100" step="5">
+        <label for="m-music">Music</label>
+        <input id="m-music" type="range" min="0" max="100" step="5">
+        <label for="m-nature">Nature sounds (wind, birds, water)</label>
+        <input id="m-nature" type="range" min="0" max="100" step="5">
+        <label for="m-graphics">Graphics</label>
+        <select id="m-graphics"><option>AUTO</option><option>VERY LOW</option><option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>ULTRA</option><option>CUSTOM</option></select>
+        <label class="m-check"><input id="m-scene" type="checkbox"> Animated menu scene</label>
+        <small>All other graphics, sound and control options are in the Pause menu inside the game.</small>
+        <button type="button" class="m-btn" data-go="nav">Back</button>
+      </div>
+
+      <div class="m-panel" data-panel="credits" hidden>
+        <h2>Credits</h2>
+        <p>Made by <b>ShadowArc Games</b>.</p>
+        <small>All blocks, characters, music and sounds are original and generated in code. Built with Three.js.</small>
+        <button type="button" class="m-btn" data-go="nav">Back</button>
+      </div>
+    </div>
   </section>
 
+  <div id="menu-fade"></div>
   <section id="loading" class="screen"><p>Shaping your world…</p></section>
 
   <section id="paused" class="screen">
@@ -39,6 +98,10 @@
       <input id="radius" type="range" step="1">
       <label for="volume">Sound volume</label>
       <input id="volume" type="range" min="0" max="100" step="5">
+      <label for="view">Camera view (V)</label>
+      <select id="view"><option value="first">First person</option><option value="third">Third person (behind)</option><option value="front">Third person (front)</option></select>
+      <label for="p-char">Character</label>
+      <select id="p-char"><option value="male">Male</option><option value="female">Female</option></select>
       <label for="graphics">Graphics</label>
       <select id="graphics"><option>AUTO</option><option>VERY LOW</option><option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>ULTRA</option><option>CUSTOM</option></select>
       <details id="gfx-menu">
@@ -127,6 +190,7 @@
       <button class="act" id="b-place" data-hold="place">Place</button>
       <button class="act" id="b-jump" data-hold="jump">Jump</button>
       <button class="act" id="b-sprint" data-toggle="sprint" aria-pressed="false">Sprint</button>
+      <button class="act" id="b-view" data-tap="toggleView">View</button>
       <button class="act" id="b-interact" data-tap="interact" style="display:none">Dragon</button>
       <button class="act" id="b-crouch" data-toggle="crouch" aria-pressed="false">Crouch</button>
       <div id="dragon-hud" hidden>

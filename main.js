@@ -28,6 +28,9 @@ import { createEnvironment } from './src/environment/environment.js';
 import { createTestPanel } from './src/ui/testpanel.js';
 import { createDragons } from './src/dragons/dragons.js';
 import { createWildlife } from './src/wildlife/wildlife.js';
+import { createAvatar, loadSelection, saveSelection } from './src/characters/avatar.js';
+import { thirdPersonPosition, VIEWS } from './src/player/view.js';
+import { createMenuScene } from './src/menu/scene.js';
 import { createFarTerrain } from './src/world/farterrain.js';
 import { MATERIALS, CATALOG } from './src/audio/catalog.js';
 import { BIOMES } from './src/world/biomes/registry.js';
@@ -135,7 +138,8 @@ const applyScale = () => {
   renderer.setPixelRatio(Math.max(0.5, Math.min(devicePixelRatio, 1.5) * quality.values.scale));
   renderer.setSize(innerWidth, innerHeight, false);
 };
-let wildlife = null, farTerrain = null;
+let wildlife = null, farTerrain = null, avatar = null, menuScene = null;
+let viewMode = VIEWS.includes(storage.get('bv.view', 'first')) ? storage.get('bv.view', 'first') : 'first';   // 'first' | 'third' | 'front'
 let stride = 0, wasGround = true, inWater = false, env = null, dragons = null, lastPrompt = '';
 
 const hud = createHud({ hotbar: $('hotbar'), toast: $('toast'), debug: $('debug') }, atlasCanvas);
@@ -227,6 +231,7 @@ const actions = {
     if (state === 'playing') { setState('paused'); if (document.pointerLockElement) document.exitPointerLock(); }
     if (state === 'paused') biomeMap.open(session.player);
   },
+  toggleView: () => { if (state === 'playing') setView(VIEWS[(VIEWS.indexOf(viewMode) + 1) % VIEWS.length]); },
   toggleFly: () => { if (state === 'playing' && !dragons?.mounted) setFly(!session.player.flying); },
   interact: () => {
     if (state !== 'playing' || !dragons) return;
@@ -239,6 +244,12 @@ const actions = {
     else if (state === 'paused') setState('playing');
   },
 };
+function setView(v) {
+  viewMode = VIEWS.includes(v) ? v : 'first';
+  storage.set('bv.view', viewMode);
+  const sel = $('view'); if (sel) sel.value = viewMode;
+  hud.message(viewMode === 'first' ? 'First person' : viewMode === 'third' ? 'Third person' : 'Third person (front)', 1200);
+}
 function setFly(on) {
   if (!session?.player) return;
   session.player.flying = on;
@@ -312,10 +323,12 @@ function applyRadius(value) {
   session?.streamer.setRadius(radius);
 }
 
-function quit() {
+/** Frees the current world (game or menu scene) without changing screens. */
+function teardown() {
+  menuScene?.dispose(); menuScene = null; document.body.classList.remove('scene-on'); camera.clearViewOffset(); camera.fov = 72; camera.updateProjectionMatrix();
   shadows?.dispose(); shadows = null;
   discovery?.flush(); particles?.dispose(); particles = null; biomes = null; biomeMap?.close();
-  dragons?.dispose(); dragons = null; wildlife?.dispose(); wildlife = null; farTerrain?.dispose(); farTerrain = null; session?.farPool?.terminate(); env?.dispose(); env = null;
+  dragons?.dispose(); dragons = null; avatar?.dispose(); avatar = null; wildlife?.dispose(); wildlife = null; farTerrain?.dispose(); farTerrain = null; session?.farPool?.terminate(); env?.dispose(); env = null;
   panel?.close();
   session?.save.close();
   session?.pool.terminate();
@@ -323,7 +336,17 @@ function quit() {
   session = null;
   outline.visible = false;
   adaptive.reset();
+}
+function quit() {
+  teardown();
   setState('menu');
+  startMenuWorld();
+}
+/** The cinematic menu is a real (throw-away) world; it can be switched off for slow phones. */
+const menuSceneEnabled = () => storage.get('bv.menuScene', '1') !== '0';
+function startMenuWorld() {
+  if (session || !menuSceneEnabled()) return;
+  try { start({ menu: true }); } catch (err) { console.warn('Menu scene unavailable', err); teardown(); }
 }
 
 function fail(message) {
@@ -331,16 +354,14 @@ function fail(message) {
   $('error').textContent = message;
 }
 
-function start() {
-  const seed = $('seed').value.trim() || String(Math.floor(Math.random() * 1e9));
-  storage.set('blockverse.seed', seed);
-  $('error').textContent = '';
-  setState('loading');
+function start({ menu = false } = {}) {
+  const seed = menu ? 'reworld-menu' : ($('seed').value.trim() || String(Math.floor(Math.random() * 1e9)));
+  if (!menu) { storage.set('blockverse.seed', seed); $('error').textContent = ''; setState('loading'); }
 
   const voxels = createVoxels();
   const generator = createGenerator(seed);
-  const worldId = `${seed}#biomes1`;   // new terrain: older saved edits belong to the old world shape, so they are kept but not applied
-  discovery = createDiscovery({ storage, world: worldId });
+  const worldId = menu ? 'menu#1' : `${seed}#biomes1`;   // new terrain: older saved edits belong to the old world shape, so they are kept but not applied
+  discovery = createDiscovery({ storage: menu ? { get: (k, d) => d, set() {} } : storage, world: worldId });
   const init = { type: 'init', seed };
   let inlineReady = false;
   const pool = createWorkerPool({
@@ -352,13 +373,19 @@ function start() {
     onInit: (msg) => {
       if (!session || session.pool !== pool) return;
       session.player = createPlayer(msg.spawn);
-      const saved = session.save.meta;
+      const saved = menu ? null : session.save.meta;
       const pose = saved?.player;
-      if (pose && [pose.x, pose.y, pose.z, pose.yaw, pose.pitch].every(Number.isFinite) && pose.y > 0 && pose.y < 400) {
+      if (menu) {
+        menuScene = createMenuScene({ scene, camera, voxels, generator, streamer: session.streamer, density: Math.min(1.5, quality.values.density), quality: quality.values.preset });
+        const sp = menuScene.spot;
+        if (sp) { Object.assign(session.player.pos, { x: sp.x + 0.5, y: sp.h + 3, z: sp.z + 0.5 }); }
+        session.streamer.setRadius(Math.min(5, radius));
+      } else if (pose && [pose.x, pose.y, pose.z, pose.yaw, pose.pitch].every(Number.isFinite) && pose.y > 0 && pose.y < 400) {
         Object.assign(session.player.pos, { x: pose.x, y: pose.y, z: pose.z });
         session.player.yaw = pose.yaw; session.player.pitch = pose.pitch;
       }
       dragons = createDragons({ scene, camera, voxels });
+      avatar = createAvatar({ scene, selection: loadSelection(storage) });
       dragons.setViewDistance(perf.values.entityDistance);
       {
         const key = `bv.wild.${worldId}`; let seen = [];
@@ -377,6 +404,10 @@ function start() {
       biomes.snap(session.player.pos.x, session.player.pos.y, session.player.pos.z);
       safeSpot = { x: session.player.pos.x, y: session.player.pos.y, z: session.player.pos.z };
       if (saved?.env) { try { env.restore(saved.env); } catch { /* old or damaged clock data: start fresh */ } }
+      if (menu) {          // calm, clear, bright morning; no tornadoes behind the menu
+        env.clock.running = false; env.setTime(9.2);
+        env.weather.setAuto(false); env.weather.setAutoTornado(false); env.weather.set('clear', { instant: true });
+      }
     },
   });
   shadows = createShadows({ renderer, scene });
@@ -402,7 +433,8 @@ function start() {
     perf.set('firstRunDone', true);
   }
 
-  const save = createWorldSave({
+  const noSave = { meta: null, load: () => Promise.resolve(), close() {}, touch() {}, flush() {} };   // the menu scene is never saved
+  const save = menu ? noSave : createWorldSave({
     world: worldId, voxels,
     getMeta: () => {
       const p = session?.player;
@@ -417,7 +449,7 @@ function start() {
     make: () => new Worker(new URL('./src/terrain/worker.js', import.meta.url), { type: 'module' }),
     init, inline: (msg) => { if (!inlineReady && msg.type !== 'init') { handleWorld(init); } inlineReady = true; return handleWorld(msg)[0]; },
   });
-  session = { voxels, pool, farPool, streamer, player: null, seed, heightAt, save, generator };
+  session = { voxels, pool, farPool, streamer, player: null, seed, heightAt, save, generator, menu };
   applyRadius(radius);
   // Saved block changes must be known before any chunk is built, so read the save first.
   save.load()
@@ -434,10 +466,18 @@ function repeat(isHeld, wait, dt, fn, onDone) {
   return REPEAT_SECONDS;
 }
 
+/** Menu scene: push the subject away from the UI panel (right on wide screens, up on portrait phones). */
+function applyMenuView() {
+  if (!session?.menu) { camera.clearViewOffset(); if (camera.fov !== 72 && !dragons?.mounted) { camera.fov = 72; camera.updateProjectionMatrix(); } return; }
+  const W = innerWidth, H = innerHeight;
+  camera.fov = 40;
+  if (W > H) camera.setViewOffset(W, H, -W * 0.15, 0, W, H); else camera.setViewOffset(W, H, 0, H * 0.14, W, H);
+}
 function resize() {
   applyScale();
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
+  applyMenuView();
 }
 addEventListener('resize', resize);
 resize();
@@ -552,10 +592,21 @@ renderer.setAnimationLoop((now) => {
     }
   }
 
-  if (!dragons.rideCamera(dt, player)) {
-    camera.position.set(player.pos.x, player.pos.y + player.eye, player.pos.z);
-    camera.rotation.set(player.pitch, player.yaw, 0);
+  if (session.menu) {
+    const w = env.weather.values;
+    if (menuScene?.update(dt, { tint: env.tint, windX: Math.cos(w.windDir) * w.wind * 0.3, windZ: Math.sin(w.windDir) * w.wind * 0.3 }) && !document.body.classList.contains('scene-on')) { document.body.classList.add('scene-on'); applyMenuView(); }
+  } else if (!dragons.rideCamera(dt, player)) {
+    if (viewMode !== 'first' && state === 'playing') {
+      // Third person moves only the camera: aiming and block breaking still ray-cast from the eye.
+      const c = thirdPersonPosition(player, voxels, 3.8, viewMode === 'front');
+      camera.position.set(c.x, c.y, c.z);
+      camera.rotation.set(viewMode === 'front' ? -player.pitch : player.pitch, viewMode === 'front' ? player.yaw + Math.PI : player.yaw, 0);
+    } else {
+      camera.position.set(player.pos.x, player.pos.y + player.eye, player.pos.z);
+      camera.rotation.set(player.pitch, player.yaw, 0);
+    }
   }
+  if (!session.menu) avatar?.update(dt, player, { visible: viewMode !== 'first' && state === 'playing' && !dragons.mounted, inWater, tint: env.tint });
   camera.updateMatrixWorld();
   sound.setListener(camera);
   for (const ev of dragons.drainEvents()) if (state === 'playing') dragonSound(ev);
@@ -574,7 +625,7 @@ renderer.setAnimationLoop((now) => {
     $('b-interact').style.display = prompt ? 'block' : 'none';
     $('b-interact').textContent = dragons.mounted ? 'Dismount' : /tame/.test(prompt) ? 'Feed' : /ride/.test(prompt) ? 'Ride' : 'Dragon';
   }
-  const hit = dragons.mounted ? null : aimedBlock(player, voxels);
+  const hit = dragons.mounted || session.menu ? null : aimedBlock(player, voxels);
   outline.visible = Boolean(hit);
   if (hit) outline.position.set(...hit.block);
   profiler.begin('render');
@@ -611,8 +662,46 @@ applyRadius(radius);
 $('start').addEventListener('submit', (e) => {
   e.preventDefault();
   document.activeElement?.blur();
-  start();
-  if (matchMedia('(pointer: fine)').matches) canvas.requestPointerLock?.();
+  const go = () => { teardown(); start(); if (matchMedia('(pointer: fine)').matches) canvas.requestPointerLock?.(); setTimeout(() => $('menu-fade').classList.remove('on'), 300); };
+  if (session?.menu) { $('menu-fade').classList.add('on'); sound.play('ui_open', 0.6); setTimeout(go, 520); }   // soft fade from the menu scene into loading
+  else go();
+});
+
+// ---- main menu navigation, characters, menu settings
+const showPanel = (name) => { for (const el of document.querySelectorAll('#menu [data-panel]')) el.hidden = el.dataset.panel !== name; if (name !== 'nav') sound.play('ui_open', 0.4); };
+for (const b of document.querySelectorAll('#menu [data-go]')) b.addEventListener('click', () => showPanel(b.dataset.go));
+function selectCharacter(partial, { announce = false } = {}) {
+  const sel = { ...loadSelection(storage), ...partial };
+  saveSelection(storage, sel);
+  avatar?.set(sel); menuScene?.setSelection(sel);
+  for (const b of document.querySelectorAll('[data-char]')) b.classList.toggle('on', b.dataset.char === sel.kind);
+  $('c-hair').value = sel.hair; $('c-skin').value = sel.skin; $('p-char').value = sel.kind;
+  if (announce) sound.play('ui_close', 0.3);
+}
+for (const b of document.querySelectorAll('[data-char]')) b.addEventListener('click', () => selectCharacter({ kind: b.dataset.char }, { announce: true }));
+$('c-hair').addEventListener('change', (e) => selectCharacter({ hair: e.target.value }));
+$('c-skin').addEventListener('change', (e) => selectCharacter({ skin: e.target.value }));
+$('p-char').addEventListener('change', (e) => selectCharacter({ kind: e.target.value }));
+selectCharacter({});
+$('view').value = viewMode; $('m-view').value = viewMode;
+$('view').addEventListener('change', (e) => { setView(e.target.value); $('m-view').value = viewMode; });
+$('m-view').addEventListener('change', (e) => { viewMode = e.target.value; storage.set('bv.view', viewMode); $('view').value = viewMode; });
+$('m-volume').value = savedVolume;
+$('m-volume').addEventListener('input', (e) => { $('volume').value = e.target.value; sound.setVolume(e.target.value / 100); storage.set('blockverse.volume', e.target.value); });
+{
+  const vols = ambience.volumes();
+  $('m-music').value = Math.round(vols.music * 100); $('m-nature').value = Math.round(vols.nature * 100);
+  $('m-music').addEventListener('input', (e) => ambience.setVolume('music', e.target.value / 100));
+  $('m-nature').addEventListener('input', (e) => ambience.setVolume('nature', e.target.value / 100));
+}
+$('m-graphics').value = quality.values.preset;
+$('m-graphics').addEventListener('change', (e) => { if (e.target.value === 'AUTO') { quality.preset('AUTO', storage.get('blockverse.recommended', 'MEDIUM')); perf.set('auto', true); } else quality.preset(e.target.value); });
+quality.onChange((v) => { $('m-graphics').value = v.preset; });
+$('m-scene').checked = menuSceneEnabled();
+$('m-scene').addEventListener('change', (e) => {
+  storage.set('bv.menuScene', e.target.checked ? '1' : '0');
+  if (state !== 'menu') return;
+  if (e.target.checked) startMenuWorld(); else teardown();
 });
 biomeMap = createBiomeMap({ root: $('biomemap'), canvas: $('biomemap-canvas'), listEl: $('biomemap-list'), getDiscovery: () => discovery });
 $('open-map').addEventListener('click', () => { if (session?.player) biomeMap.open(session.player); });
@@ -696,11 +785,12 @@ globalThis.Capacitor?.Plugins?.App?.addListener('backButton', () => {
 
 sound.onUnlock?.(() => $('audio-hint')?.remove());
 setState('menu');
+startMenuWorld();
 $('intro').addEventListener('click', () => $('intro').remove());
 
 // Read-only hook for the automated browser test (tests/smoke.mjs).
 if (new URLSearchParams(location.search).has('test')) {
-  globalThis.__blockverse = () => ({ state, session, sound, env, dragons, wildlife: () => wildlife, farTerrain: () => farTerrain, ambience, shadows: () => shadows, biomes: () => biomes, discovery: () => discovery, particles: () => particles, generator: () => session && session.generator, space: () => lastSpace, quality, panel, renderer, scene, camera, block: hud.current(), perf, profiler, adaptive, scheduler, dashboard, contextLost: () => contextLost });
+  globalThis.__blockverse = () => ({ state, session, menuScene: () => menuScene, viewMode: () => viewMode, avatar: () => avatar, sound, env, dragons, wildlife: () => wildlife, farTerrain: () => farTerrain, ambience, shadows: () => shadows, biomes: () => biomes, discovery: () => discovery, particles: () => particles, generator: () => session && session.generator, space: () => lastSpace, quality, panel, renderer, scene, camera, block: hud.current(), perf, profiler, adaptive, scheduler, dashboard, contextLost: () => contextLost });
 }
 
 

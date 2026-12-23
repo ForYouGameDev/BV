@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#9cc">
+<script type="importmap">{ "imports": { "three": "/vendor/three.module.js" } }</script>
+<script type="module">
+import * as THREE from 'three';
+import { createCharacter, triangleCount, drawCalls } from '/src/characters/model.js';
+const r = new THREE.WebGLRenderer({ antialias: false }); r.setSize(innerWidth, innerHeight); document.body.append(r.domElement); r.setClearColor(0x9cc8e8);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 50);
+const m = createCharacter({ kind: 'male' }), f = createCharacter({ kind: 'female', hair: 'brown' });
+m.root.position.x = -0.7; f.root.position.x = 0.7; scene.add(m.root, f.root);
+let pose = {};
+globalThis.__view = (v) => {
+  m.root.rotation.y = f.root.rotation.y = v === 'back' ? Math.PI : v === 'side' ? Math.PI / 2 : 0.35;
+  pose = v === 'sit' ? { sitting: true } : v === 'walk' ? { speed: 4.3, onGround: true } : {};
+  for (let i = 0; i < 40; i++) { for (const c of [m, f]) { c.update(1 / 30, { ...pose, lookTarget: [0, 0] }); } }
+  cam.position.set(0, 1.1, v === 'sit' ? 4.6 : 4.2); cam.lookAt(0, 0.9, 0); r.render(scene, cam);
+};
+globalThis.__stats = () => ({ tris: [triangleCount(m), triangleCount(f)], calls: [drawCalls(m), drawCalls(f)], renderCalls: r.info.render.calls });
+globalThis.__ready = true; __view('front');
+</script>

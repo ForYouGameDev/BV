@@ -12,6 +12,7 @@ export function createDesktopInput(canvas, actions) {
     if (/^Digit[1-9]$/.test(e.code)) actions.select(Number(e.code.slice(5)) - 1);
     if (e.code === 'Space') e.preventDefault();
     if (e.code === 'KeyF' && !e.repeat) actions.toggleFly();
+    if (e.code === 'KeyV' && !e.repeat) actions.toggleView?.();
     if (e.code === 'KeyE' && !e.repeat) actions.interact();
     if (e.code === 'KeyM' && !e.repeat) actions.map?.();
     if (e.code === 'KeyT' && !e.repeat) actions.togglePanel();

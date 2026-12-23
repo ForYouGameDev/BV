@@ -97,6 +97,7 @@ try {
   });
   ok('save wrote to IndexedDB', saved.stats.savedChunks >= 1 && !saved.stats.failed, JSON.stringify(saved.stats));
   await page.reload();
+  await page.click('#m-play');
   await page.fill('#seed', 'perf');
   await page.click('#start .primary');
   await page.waitForFunction(() => globalThis.__blockverse().state === 'playing', null, { timeout: 150000 });
