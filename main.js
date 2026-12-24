@@ -67,7 +67,23 @@ function applyDragonCfg() {
 }
 let wasRiding = false;
 const canvas = $('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+} catch (err) {
+  // Three.js r0.186 only ever requests a WebGL2 context (no WebGL1 fallback inside the library),
+  // so on a browser/GPU/driver that can't give one, this throws and the whole module used to die
+  // silently: the static menu HTML still shows (it's plain markup), but nothing is wired up and
+  // the 3D world never appears, with no on-screen sign of why. Show the real reason instead.
+  const hasAnyWebGL = !!(canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl'));
+  const msg = hasAnyWebGL
+    ? `Could not start the 3D renderer: ${err?.message || err}`
+    : 'This browser/device could not create a WebGL2 context, which BLOCKVERSE needs. Try updating your browser or graphics driver, turning on "Use graphics acceleration when available" in your browser settings, or opening this page in a recent Chrome, Edge or Firefox.';
+  document.body.innerHTML = `<div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:#0e1828;color:#f4f8ff;font:16px/1.5 system-ui,sans-serif;text-align:center;z-index:9999">
+    <div style="max-width:520px"><h2 style="margin:0 0 12px">Can't start BLOCKVERSE</h2><p style="margin:0">${msg}</p></div>
+  </div>`;
+  throw err; // stop the rest of this module: nothing below can run without a renderer
+}
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 
 
