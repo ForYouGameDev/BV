@@ -102,6 +102,19 @@
       <select id="view"><option value="first">First person</option><option value="third">Third person (behind)</option><option value="front">Third person (front)</option></select>
       <label for="p-char">Character</label>
       <select id="p-char"><option value="male">Male</option><option value="female">Female</option></select>
+      <details><summary>Swimming and underwater</summary>
+        <label class="m-check"><input id="uw-effects" type="checkbox"> Underwater effects</label>
+        <label for="uw-particles">Underwater particles</label>
+        <select id="uw-particles"><option value="OFF">Off</option><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option></select>
+        <label for="uw-view">Underwater view distance</label>
+        <input id="uw-view" type="range" min="0.5" max="2" step="0.1">
+        <label for="uw-swim">Swimming speed</label>
+        <input id="uw-swim" type="range" min="0.6" max="1.6" step="0.1">
+        <label for="uw-audio">Underwater sound volume</label>
+        <input id="uw-audio" type="range" min="0" max="1" step="0.1">
+        <label for="uw-creature">Creature sound volume</label>
+        <input id="uw-creature" type="range" min="0" max="1" step="0.1">
+      </details>
       <label for="graphics">Graphics</label>
       <select id="graphics"><option>AUTO</option><option>VERY LOW</option><option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>ULTRA</option><option>CUSTOM</option></select>
       <details id="gfx-menu">

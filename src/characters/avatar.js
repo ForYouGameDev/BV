@@ -25,9 +25,10 @@ export function createAvatar({ scene, selection }) {
       ch.root.position.set(player.pos.x, player.pos.y, player.pos.z);
       ch.root.rotation.y = player.yaw;
       const speed = Math.hypot(player.vel.x, player.vel.z);
-      ch.update(dt, { speed, onGround: player.onGround, crouching: player.crouching, flying: player.flying, swimming: inWater, pitch: player.pitch * 0.8, lookTarget: [0, player.pitch * 0.8] });
+      ch.update(dt, { speed, onGround: player.onGround, crouching: player.crouching, flying: player.flying, swimming: inWater, pitch: player.pitch * 0.8, lookTarget: [0, player.pitch * 0.8], fallSpeed: player.vel.y });
       if (tint) ch.setTint(...tint);
     },
+    swing() { ch?.swingArm(); }, hurt() { ch?.hurt(); },
     dispose() { ch?.dispose(); ch = null; },
   };
 }

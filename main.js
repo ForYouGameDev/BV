@@ -28,9 +28,11 @@ import { createEnvironment } from './src/environment/environment.js';
 import { createTestPanel } from './src/ui/testpanel.js';
 import { createDragons } from './src/dragons/dragons.js';
 import { createWildlife } from './src/wildlife/wildlife.js';
+import { createAnimalAudio } from './src/audio/animals.js';
 import { createAvatar, loadSelection, saveSelection } from './src/characters/avatar.js';
 import { thirdPersonPosition, VIEWS } from './src/player/view.js';
 import { createMenuScene } from './src/menu/scene.js';
+import { createUnderwater } from './src/environment/underwater.js';
 import { createFarTerrain } from './src/world/farterrain.js';
 import { MATERIALS, CATALOG } from './src/audio/catalog.js';
 import { BIOMES } from './src/world/biomes/registry.js';
@@ -67,23 +69,7 @@ function applyDragonCfg() {
 }
 let wasRiding = false;
 const canvas = $('game');
-let renderer;
-try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-} catch (err) {
-  // Three.js r0.186 only ever requests a WebGL2 context (no WebGL1 fallback inside the library),
-  // so on a browser/GPU/driver that can't give one, this throws and the whole module used to die
-  // silently: the static menu HTML still shows (it's plain markup), but nothing is wired up and
-  // the 3D world never appears, with no on-screen sign of why. Show the real reason instead.
-  const hasAnyWebGL = !!(canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl'));
-  const msg = hasAnyWebGL
-    ? `Could not start the 3D renderer: ${err?.message || err}`
-    : 'This browser/device could not create a WebGL2 context, which BLOCKVERSE needs. Try updating your browser or graphics driver, turning on "Use graphics acceleration when available" in your browser settings, or opening this page in a recent Chrome, Edge or Firefox.';
-  document.body.innerHTML = `<div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:#0e1828;color:#f4f8ff;font:16px/1.5 system-ui,sans-serif;text-align:center;z-index:9999">
-    <div style="max-width:520px"><h2 style="margin:0 0 12px">Can't start BLOCKVERSE</h2><p style="margin:0">${msg}</p></div>
-  </div>`;
-  throw err; // stop the rest of this module: nothing below can run without a renderer
-}
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 
 
@@ -154,7 +140,10 @@ const applyScale = () => {
   renderer.setPixelRatio(Math.max(0.5, Math.min(devicePixelRatio, 1.5) * quality.values.scale));
   renderer.setSize(innerWidth, innerHeight, false);
 };
-let wildlife = null, farTerrain = null, avatar = null, menuScene = null;
+let animalAudio = null, wildlife = null, farTerrain = null, avatar = null, menuScene = null, underwater = null;
+const uwCfg = { effects: true, particles: 'MEDIUM', view: 1, swim: 1, audio: 1, creature: 1 };
+try { Object.assign(uwCfg, JSON.parse(storage.get('bv.uw', '{}'))); } catch { /* defaults */ }
+const applyUw = () => { storage.set('bv.uw', JSON.stringify(uwCfg)); underwater?.configure({ effects: uwCfg.effects, particles: uwCfg.particles, viewDistance: uwCfg.view }); animalAudio?.setVolume(uwCfg.creature); };
 let viewMode = VIEWS.includes(storage.get('bv.view', 'first')) ? storage.get('bv.view', 'first') : 'first';   // 'first' | 'third' | 'front'
 let stride = 0, wasGround = true, inWater = false, env = null, dragons = null, lastPrompt = '';
 
@@ -260,6 +249,19 @@ const actions = {
     else if (state === 'paused') setState('playing');
   },
 };
+/** Water entry/exit, diving and surfacing sounds from the swim state machine. */
+function handleSwimEvents(player) {
+  const sw = player.swim; if (!sw) return;
+  document.body.classList.toggle('swimming', sw.swimming);
+  for (const e of sw.events) {
+    if (e === 'enter') sound.play('splash', 0.7 * uwCfg.audio); else if (e === 'splash_big') sound.play('splash', 1);
+    else if (e === 'submerge') { sound.play('splash', 0.35 * uwCfg.audio); sound.play('swim', 0.5 * uwCfg.audio); }
+    else if (e === 'surface') sound.play('splash', 0.3 * uwCfg.audio);
+    else if (e === 'exit_start') sound.play('swim', 0.8);
+    else if (e === 'exit_done') sound.play('land', 0.5);
+  }
+  sw.events.length = 0;
+}
 function setView(v) {
   viewMode = VIEWS.includes(v) ? v : 'first';
   storage.set('bv.view', viewMode);
@@ -344,7 +346,7 @@ function teardown() {
   menuScene?.dispose(); menuScene = null; document.body.classList.remove('scene-on'); camera.clearViewOffset(); camera.fov = 72; camera.updateProjectionMatrix();
   shadows?.dispose(); shadows = null;
   discovery?.flush(); particles?.dispose(); particles = null; biomes = null; biomeMap?.close();
-  dragons?.dispose(); dragons = null; avatar?.dispose(); avatar = null; wildlife?.dispose(); wildlife = null; farTerrain?.dispose(); farTerrain = null; session?.farPool?.terminate(); env?.dispose(); env = null;
+  dragons?.dispose(); dragons = null; avatar?.dispose(); avatar = null; underwater?.dispose(); underwater = null; document.body.classList.remove('swimming'); wildlife?.dispose(); wildlife = null; animalAudio = null; farTerrain?.dispose(); farTerrain = null; session?.farPool?.terminate(); env?.dispose(); env = null;
   panel?.close();
   session?.save.close();
   session?.pool.terminate();
@@ -402,12 +404,14 @@ function start({ menu = false } = {}) {
       }
       dragons = createDragons({ scene, camera, voxels });
       avatar = createAvatar({ scene, selection: loadSelection(storage) });
+      underwater = createUnderwater({ scene, camera, voxels: () => voxels }); applyUw();
       dragons.setViewDistance(perf.values.entityDistance);
       {
         const key = `bv.wild.${worldId}`; let seen = [];
         try { seen = JSON.parse(storage.get(key, '[]')); } catch { /* none yet */ }
         wildlife = createWildlife({ scene, voxels, generator, seed, discovered: seen,
           onDiscover: (sp, n) => { hud.message(`New animal: ${sp.name} (${sp.rarity}) · ${n}/${wildlife?.total ?? ''}`, 3500); storage.set(key, JSON.stringify(wildlife.discovered())); } });
+        animalAudio = createAnimalAudio({ sound, volume: uwCfg.creature });
         wildlife.setAmount(quality.values.animals); wildlife.setDrawDistance(Math.min(160, perf.values.entityDistance));
       }
       env = createEnvironment({ scene, camera, renderer, streamer, sound, ambience, seed, quality, heightAt });
@@ -562,7 +566,10 @@ renderer.setAnimationLoop((now) => {
       sprint: a.sprint || b.sprint,
       crouch: a.crouch || b.crouch,
     };
-    if (!dragons.mounted) updatePlayer(player, controls, voxels, dt);
+    if (!dragons.mounted) {
+      updatePlayer(player, controls, voxels, dt, { swim: { speed: uwCfg.swim, time: performance.now() / 1000 } });
+      handleSwimEvents(player);
+    }
     profiler.begin('update');
     const riding = !!dragons.mounted;
     if (riding !== wasRiding) {            // HUD swap: release every held touch/key so nothing sticks
@@ -570,6 +577,7 @@ renderer.setAnimationLoop((now) => {
       document.body.classList.toggle('riding', riding); $('dragon-hud').hidden = !riding;
     }
     wildlife?.update(dt, player, { night: env.state.night });
+    if (animalAudio && wildlife) animalAudio.update(dt, wildlife.list(), { x: player.pos.x, y: player.pos.y, z: player.pos.z, night: env.state.night, underwater: underwater?.info?.under ?? false }, performance.now() / 1000);
     dragons.update(dt, player, { ...controls, glide: b.glide && riding }, { bankScale: dragonCfg.bank });
     profiler.end('update');
     if (wasGround && player.vel.y > 5) sound.play('jump', 0.8);
@@ -600,11 +608,11 @@ renderer.setAnimationLoop((now) => {
     }
     if (!dragons.mounted) {
       let hit = null;
-      breakWait = repeat(desktop.held.break || touch.held.break, breakWait, dt, () => { hit = target(player, voxels); return breakBlock(player, voxels); }, () => hit && blockSound('break', hit.id, hit.block));
+      breakWait = repeat(desktop.held.break || touch.held.break, breakWait, dt, () => { hit = target(player, voxels); return breakBlock(player, voxels); }, () => { avatar?.swing(); if (hit) blockSound('break', hit.id, hit.block); });
     }
     if (!dragons.mounted) {
       let spot = null;
-      placeWait = repeat(desktop.held.place || touch.held.place, placeWait, dt, () => { const h = target(player, voxels); spot = h && h.block.map((c, i) => c + h.normal[i]); return placeBlock(player, voxels, hud.current()); }, () => spot && blockSound('place', hud.current(), spot));
+      placeWait = repeat(desktop.held.place || touch.held.place, placeWait, dt, () => { const h = target(player, voxels); spot = h && h.block.map((c, i) => c + h.normal[i]); return placeBlock(player, voxels, hud.current()); }, () => { avatar?.swing(); if (spot) blockSound('place', hud.current(), spot); });
     }
   }
 
@@ -622,6 +630,7 @@ renderer.setAnimationLoop((now) => {
       camera.rotation.set(player.pitch, player.yaw, 0);
     }
   }
+  underwater?.update(dt, { sunLight: 1 - env.state.night * 0.7 });
   if (!session.menu) avatar?.update(dt, player, { visible: viewMode !== 'first' && state === 'playing' && !dragons.mounted, inWater, tint: env.tint });
   camera.updateMatrixWorld();
   sound.setListener(camera);
@@ -683,6 +692,11 @@ $('start').addEventListener('submit', (e) => {
   else go();
 });
 
+// ---- underwater settings (pause menu)
+$('uw-effects').checked = uwCfg.effects; $('uw-particles').value = uwCfg.particles; $('uw-view').value = uwCfg.view; $('uw-swim').value = uwCfg.swim; $('uw-audio').value = uwCfg.audio; $('uw-creature').value = uwCfg.creature;
+const uwBind = (id, key, conv = (v) => v) => $(id).addEventListener('input', (e) => { uwCfg[key] = conv(e.target.type === 'checkbox' ? e.target.checked : e.target.value); applyUw(); });
+uwBind('uw-effects', 'effects'); uwBind('uw-particles', 'particles'); uwBind('uw-view', 'view', Number); uwBind('uw-swim', 'swim', Number); uwBind('uw-creature', 'creature', Number);
+uwBind('uw-audio', 'audio', Number);
 // ---- main menu navigation, characters, menu settings
 const showPanel = (name) => { for (const el of document.querySelectorAll('#menu [data-panel]')) el.hidden = el.dataset.panel !== name; if (name !== 'nav') sound.play('ui_open', 0.4); };
 for (const b of document.querySelectorAll('#menu [data-go]')) b.addEventListener('click', () => showPanel(b.dataset.go));

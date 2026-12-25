@@ -6,13 +6,13 @@ import { createCharacter, triangleCount, drawCalls } from '/src/characters/model
 const r = new THREE.WebGLRenderer({ antialias: false }); r.setSize(innerWidth, innerHeight); document.body.append(r.domElement); r.setClearColor(0x9cc8e8);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 50);
 const m = createCharacter({ kind: 'male' }), f = createCharacter({ kind: 'female', hair: 'brown' });
-m.root.position.x = -0.7; f.root.position.x = 0.7; scene.add(m.root, f.root);
+m.root.position.x = -0.8; f.root.position.x = 0.8; scene.add(m.root, f.root);
 let pose = {};
 globalThis.__view = (v) => {
-  m.root.rotation.y = f.root.rotation.y = v === 'back' ? Math.PI : v === 'side' ? Math.PI / 2 : 0.35;
-  pose = v === 'sit' ? { sitting: true } : v === 'walk' ? { speed: 4.3, onGround: true } : {};
+  m.root.rotation.y = f.root.rotation.y = v === 'back' ? 0 : v === 'side' ? Math.PI / 2 : v === 'face' ? 0.3 : Math.PI + 0.35;
+  pose = v === 'sit' ? { sitting: true } : v === 'walk' ? { speed: 4.3, onGround: true } : v === 'run' ? { speed: 6.8, onGround: true } : v === 'swim' ? { swimming: true } : v === 'crouch' ? { crouching: true } : {};
   for (let i = 0; i < 40; i++) { for (const c of [m, f]) { c.update(1 / 30, { ...pose, lookTarget: [0, 0] }); } }
-  cam.position.set(0, 1.1, v === 'sit' ? 4.6 : 4.2); cam.lookAt(0, 0.9, 0); r.render(scene, cam);
+  if (v === 'face') { cam.position.set(-0.8, 1.55, -1.7); cam.fov = 26; } else { cam.fov = 30; cam.position.set(0, 1.1, v === 'sit' ? 4.8 : 4.4); } cam.updateProjectionMatrix(); cam.lookAt(v === 'face' ? -0.8 : 0, v === 'face' ? 1.5 : 0.9, 0); r.render(scene, cam);
 };
 globalThis.__stats = () => ({ tris: [triangleCount(m), triangleCount(f)], calls: [drawCalls(m), drawCalls(f)], renderCalls: r.info.render.calls });
 globalThis.__ready = true; __view('front');

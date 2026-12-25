@@ -10,7 +10,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto(url.replace('/?test', '/tests/charpage.html'));
   await page.waitForFunction(() => globalThis.__ready === true, null, { timeout: 60000 });
-  for (const view of ['front', 'back', 'side', 'sit', 'walk']) {
+  for (const view of ['front', 'back', 'side', 'face', 'sit', 'walk', 'run', 'swim', 'crouch']) {
     await page.evaluate((v) => globalThis.__view(v), view);
     await page.screenshot({ path: path.join(out, `${view}.png`) });
   }

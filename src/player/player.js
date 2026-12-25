@@ -1,6 +1,7 @@
 /** First-person movement: walking, sprinting, crouching, jumping, swimming. */
 import { BLOCKS, ID } from '../blocks/registry.js';
 import { collides, moveAndCollide } from './physics.js';
+import { updateSwim, SWIM_DEFAULTS } from './swim.js';
 
 const SPEED = { walk: 4.3, sprint: 6.4, crouch: 1.6 };
 const GRAVITY = 28;
@@ -27,7 +28,7 @@ export function look(player, dx, dy) {
 }
 
 /** input: { forward, strafe, jump, sprint, crouch }. While flying, jump rises and crouch descends. */
-export function updatePlayer(player, input, voxels, dt) {
+export function updatePlayer(player, input, voxels, dt, opts = {}) {
   const { pos, vel } = player;
   if (!voxels.isLoaded(Math.floor(pos.x), Math.floor(pos.z))) return;
 
@@ -38,9 +39,15 @@ export function updatePlayer(player, input, voxels, dt) {
   const eyeTarget = player.crouching ? 1.32 : 1.62;
   player.eye += (eyeTarget - player.eye) * Math.min(1, dt * 14);
 
-  const inWater = voxels.get(Math.floor(pos.x), Math.floor(pos.y + 0.4), Math.floor(pos.z)) === ID.water;
+  // Swimming (state machine, buoyancy, shore-exit assist) lives in swim.js; it returns true when it moved the player.
+  if (!player.flying && updateSwim(player, input, voxels, dt, { ...SWIM_DEFAULTS, ...opts.swim })) {
+    if (pos.y < -20) { Object.assign(pos, player.spawn); vel.x = vel.y = vel.z = 0; }
+    return;
+  }
+  // Wading in shallow water: walk, a little slower.
+  const inWater = Boolean(player.swim && player.swim.depth > 0.05);
   const speed = player.flying ? player.flySpeed * (input.sprint ? 2.5 : 1)
-    : (player.crouching ? SPEED.crouch : input.sprint && input.forward > 0 ? SPEED.sprint : SPEED.walk) * (inWater ? 0.6 : 1);
+    : (player.crouching ? SPEED.crouch : input.sprint && input.forward > 0 ? SPEED.sprint : SPEED.walk) * (inWater ? 0.75 : 1);
 
   const length = Math.max(1, Math.hypot(input.forward, input.strafe));
   const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
@@ -55,9 +62,6 @@ export function updatePlayer(player, input, voxels, dt) {
   if (player.flying) {
     const rise = ((input.jump ? 1 : 0) - (input.crouch ? 1 : 0)) * speed * (input.sprint ? 0.6 : 1);
     vel.y += (rise - vel.y) * Math.min(1, dt * 6);
-  } else if (inWater) {
-    vel.y = Math.max(-2.5, vel.y - GRAVITY * 0.25 * dt);
-    if (input.jump) vel.y = Math.min(3.5, vel.y + 24 * dt);
   } else {
     vel.y = Math.max(-50, vel.y - GRAVITY * dt);
     if (input.jump && player.onGround) vel.y = JUMP;

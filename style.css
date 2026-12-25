@@ -183,3 +183,9 @@ body.scene-on #menu { background: transparent; }
 @media (max-height: 420px) { .m-brand h1 { font-size: 32px; } .m-panel { padding: 10px; gap: 6px; } .m-btn { min-height: 38px; } }
 #menu-fade { position: fixed; inset: 0; z-index: 15; background: #fff4f8; opacity: 0; pointer-events: none; transition: opacity .55s; }
 #menu-fade.on { opacity: 1; }
+
+/* While swimming, the Jump and Crouch buttons become Ascend and Dive; Sprint is the swim boost. */
+body.swimming #b-jump, body.swimming #b-crouch, body.swimming #b-sprint { font-size: 0; }
+body.swimming #b-jump::after { content: 'ASCEND'; font-size: 12px; }
+body.swimming #b-crouch::after { content: 'DIVE'; font-size: 12px; }
+body.swimming #b-sprint::after { content: 'BOOST'; font-size: 12px; }

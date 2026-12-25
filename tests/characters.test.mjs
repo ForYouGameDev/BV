@@ -2,23 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createCharacter, triangleCount, drawCalls, disposeCharacterCaches } from '../src/characters/model.js';
-import { PARTS, faceRects, ATLAS_W, ATLAS_H } from '../src/characters/skins.js';
+import { layout, ATLAS_W, ATLAS_H, SWATCH_ROWS } from '../src/characters/skins.js';
 import { thirdPersonPosition } from '../src/player/view.js';
 import { ID } from '../src/blocks/registry.js';
 
-test('face rects stay inside the atlas and never overlap each other', () => {
-  const used = new Uint8Array(ATLAS_W * ATLAS_H);
-  for (const part of Object.keys(PARTS)) for (const [x, y, w, h] of Object.values(faceRects(part))) {
-    assert.ok(x >= 0 && y >= 0 && x + w <= ATLAS_W && y + h <= ATLAS_H, `${part} out of atlas`);
-    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) { assert.equal(used[j * ATLAS_W + i], 0, `${part} overlaps at ${i},${j}`); used[j * ATLAS_W + i] = 1; }
+test('atlas layout: every box face stays inside the atlas and never overlaps another', () => {
+  for (const kind of ['male', 'female']) {
+    const L = layout(kind), used = new Uint8Array(ATLAS_W * ATLAS_H);
+    for (const [id, r] of Object.entries(L.rects)) for (const f of ['top', 'bottom', 'right', 'front', 'left', 'back']) {
+      const [x, y, w, h] = r[f];
+      assert.ok(x >= 0 && y >= 0 && x + w <= ATLAS_W && y + h <= ATLAS_H - SWATCH_ROWS, `${kind}/${id}/${f} out of atlas`);
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) { assert.equal(used[j * ATLAS_W + i], 0, `${kind}/${id} overlaps at ${i},${j}`); used[j * ATLAS_W + i] = 1; }
+    }
   }
 });
 
-test('characters are small: few triangles and draw calls, one shared material', () => {
+test('characters are small: ONE merged skinned mesh (<=5 draw calls allowed, we use 1), one shared material', () => {
   for (const kind of ['male', 'female']) {
     const c = createCharacter({ kind });
-    assert.ok(drawCalls(c) <= 10, `${kind} draw calls ${drawCalls(c)}`);
-    assert.ok(triangleCount(c) < 800, `${kind} triangles ${triangleCount(c)}`);
+    assert.equal(drawCalls(c), 1);
+    assert.ok(drawCalls(c) <= 5, `${kind} draw calls ${drawCalls(c)}`);
+    assert.ok(triangleCount(c) < 900, `${kind} triangles ${triangleCount(c)}`);
     const mats = new Set(); c.root.traverse((o) => o.isMesh && mats.add(o.material));
     assert.equal(mats.size, 1);
     c.dispose();
@@ -42,7 +46,8 @@ test('UVs are inside 0..1 and normals point outwards from each box', () => {
 
 test('geometry is shared between characters of one kind', () => {
   const a = createCharacter({ kind: 'male' }), b = createCharacter({ kind: 'male' });
-  assert.equal(a.parts.head.children[0].geometry, b.parts.head.children[0].geometry);
+  assert.equal(a.mesh.geometry, b.mesh.geometry);
+  assert.notEqual(a.skeleton, b.skeleton, 'each character has its own skeleton');
   a.dispose(); b.dispose(); disposeCharacterCaches();
 });
 

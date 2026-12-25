@@ -99,8 +99,35 @@ export function createSound({ storage = null } = {}) {
     }
   }
 
+  /**
+   * Folder layout: assets/audio/animals/<species>/<folder>/*.ogg  ->  sound `animal_<species>_<folder>`
+   *                assets/audio/environment/<folder>/*.ogg        ->  sound `env_<folder>`
+   * The list is assets/audio/index.json (written by `npm run build`). Some animal folders also fill the older dragon names.
+   */
+  const ALIAS = { animal_dragon_roar: ['dragon_roar'], animal_dragon_wings: ['dragon_wing_flap'], animal_dragon_idle: ['dragon_growl'], env_underwater: ['underwater'], env_waterfalls: [], env_rivers: [] };
+  let animalFiles = 0;
+  async function loadFolders() {
+    let list = [];
+    try { list = await (await fetch('assets/audio/index.json')).json(); } catch { return; }
+    await Promise.all(list.map(async (rel) => {
+      const parts = rel.split('/');
+      let name = null;
+      if (parts[0] === 'animals' && parts.length >= 4) name = `animal_${parts[1]}_${parts[2]}`;
+      else if (parts[0] === 'environment' && parts.length >= 3) name = `env_${parts[1]}`;
+      if (!name) return;
+      try {
+        const data = await (await fetch(`assets/audio/${rel.split('/').map(encodeURIComponent).join('/')}`)).arrayBuffer();
+        const buffer = await ctx.decodeAudioData(data);
+        for (const n of [name, ...(ALIAS[name] ?? [])]) bank.set(n, [...(bank.get(n) ?? []), buffer]);
+        if (parts[0] === 'animals') animalFiles++;
+      } catch { /* unreadable file: skip it */ }
+    }));
+    startLoops();
+  }
+
   async function load() {
     let files = [];
+    loadFolders();                                              // assets/audio/** (animals, environment): independent of the flat list below
     try { files = await (await fetch('assets/sounds/index.json')).json(); } catch { resolveReady(); return; }
     await Promise.all(files.map(async (file) => {
       try {
@@ -155,6 +182,9 @@ export function createSound({ storage = null } = {}) {
     setSynth(on) { useSynth = Boolean(on); try { storage?.set('blockverse.synth', JSON.stringify(useSynth)); } catch { /* ok */ } },
     synthEnabled: () => useSynth,
     setSpace(info) { const z = ZONES[info?.zone] ? info.zone : 'open'; if (z !== zone) { zone = z; applySpace(); } },
+    /** True when a real file exists for this sound name (no synthesised fallback). */
+    has: (name) => bank.has(name),
+    hasAnimalFiles: () => animalFiles > 0,
     setUnderwater(on) { if (on !== underwater) { underwater = on; applySpace(); } },
     space: () => ({ zone, underwater }),
     /** Call every frame with the camera so 3D sounds follow your head. */

@@ -210,7 +210,7 @@ export function createMenuScene({ scene, camera, voxels, generator, streamer, de
     spot, update, build, setSelection,
     get ready() { return state.built; },
     get characters() { return { male, female }; },
-    stats() { return { petals: counts.petals, butterflies: counts.flies, built: state.built, drawCalls: [male, female].filter(Boolean).length * 9 + (petals ? 1 : 0) + (flies ? 1 : 0) }; },
+    stats() { return { petals: counts.petals, butterflies: counts.flies, built: state.built, drawCalls: [male, female].filter(Boolean).length + (petals ? 1 : 0) + (flies ? 1 : 0) }; },
     dispose() {
       male?.dispose(); female?.dispose();
       for (const m of [petals, flies]) if (m) { m.geometry.dispose(); m.material.dispose(); m.dispose?.(); }

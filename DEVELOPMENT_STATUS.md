@@ -171,3 +171,10 @@ Tested = 81 unit tests (incl. tests/biomes.test.mjs) + browser run per biome wit
 ## Characters, camera views, cinematic menu, far-terrain merge
 - Done and tested (unit + headless browser): far tiles merged per 512 m cell (167 tiles -> 13 draw calls); male/female voxel characters (8 meshes, 1 material, shared geometry, LOD, blink, walk/sit/crouch/fly/swim poses); first/third/front camera (V, View button, Pause menu) with block break/place verified in third person; REWORLD menu with PLAY/CHARACTERS/SETTINGS/CREDITS running over a real cherry-biome scene with two seated characters, petals, butterflies.
 - Not done: Survival mode (button disabled), river/waterfall/bridge/mountains placement, bench, audible check of menu ambience, phone FPS measurements, occlusion culling, tree LOD. See docs/CHARACTERS_AND_MENU.md.
+
+
+## Character redesign v2 + swimming + animal audio (latest)
+- Characters rebuilt reference-style: one merged SkinnedMesh per character (**1 draw call**, 480 tris, 128x128 atlas per kind). Verified: unit tests, browser renders (front/back/side/face/sit/run), menu scene, third-person view/break/place test, smoke test.
+- Swimming + shore exit: 8 unit tests pass; real-world browser shore-exit run is slow on software GL (see tests/swim.mjs); not verified on a phone.
+- Animal audio registry wired in main.js; no real animal sound files exist yet (silent until added). Unit-tested only.
+- NOT done: see docs/UNDERWATER.md "Not done yet".
