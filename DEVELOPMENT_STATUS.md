@@ -178,3 +178,9 @@ Tested = 81 unit tests (incl. tests/biomes.test.mjs) + browser run per biome wit
 - Swimming + shore exit: 8 unit tests pass; real-world browser shore-exit run is slow on software GL (see tests/swim.mjs); not verified on a phone.
 - Animal audio registry wired in main.js; no real animal sound files exist yet (silent until added). Unit-tested only.
 - NOT done: see docs/UNDERWATER.md "Not done yet".
+
+
+## Save/resume + seabed (latest)
+- Save/resume: CONTINUE/NEW WORLD/saved-worlds list, inventory+pose+view+swim state, checksum + backup checkpoint, safe restore, autosave setting, lifecycle saves. Verified: 158 node tests + browser `tests/resume.mjs` (close/reopen, CONTINUE, corrupted record -> backup). Not verified: real Android/Capacitor storage, large-world save timing, low-end phones.
+- Seabed plants: placement unit-tested, instances confirmed in the running game (counts), reef screenshot did not show plants in frame (not visually confirmed).
+- 7 new marine species added (data only, existing models). No underwater caves/ruins/caustics/sun shafts yet.

@@ -88,6 +88,14 @@ export const SPECIES = [
   S('ashcrow', 'Ash Crow', 'bird', { biomes: ['volcanic', 'dragon', 'canyon'], fly: 'bird', group: [1, 4], fear: 9, flySpeed: 8, build: { l: 0.4, h: 0.3, w: 0.22, span: 0.9 }, colors: { body: '#2a2a30', belly: '#3a3a42', accent: '#d8402a' } }),
   S('crystalbat', 'Crystal Bat', 'bird', { biomes: ['crystal'], fly: 'soar', active: 'both', group: [2, 5], fear: 0, glow: '#8ac8ff', flySpeed: 5, build: { l: 0.25, h: 0.15, w: 0.15, span: 0.7, bat: true }, colors: { body: '#3a4a90', belly: '#6a80d8', accent: '#8ac8ff' } }),
   S('skywhale', 'Cloud Whale', 'fish', { rarity: 'legendary', biomes: ['sky'], fly: 'float', diet: 'none', fear: 0, speed: 0.8, flySpeed: 1.6, size: 3.2, build: { l: 3.4, h: 1.1, w: 1.2, dolphin: true }, colors: { body: '#c8d4f4', belly: '#f4f0ff', accent: '#a0b0e8' }, glow: null }),
+  // ---- more marine life (reuse the fish / crab / jelly body plans; see docs/UNDERWATER.md) ----
+  S('ray', 'Manta Ray', 'fish', { rarity: 'uncommon', biomes: ['ocean', 'coastal'], water: 'sea', group: [1, 3], fear: 0, speed: 1.3, run: 3.2, size: 1.3, diet: 'none', build: { l: 1.2, h: 0.14, w: 1.5 }, colors: { body: '#3a4a62', belly: '#e8eef4', accent: '#202838' } }),
+  S('whale', 'Blue Whale', 'fish', { rarity: 'legendary', biomes: ['ocean'], water: 'sea', fear: 0, speed: 1.1, run: 2.4, size: 3.4, diet: 'none', build: { l: 3.6, h: 1.0, w: 1.0, dolphin: true }, colors: { body: '#3e5f86', belly: '#c8d6e6', accent: '#2c4666' } }),
+  S('seahorse', 'Seahorse', 'fish', { rarity: 'rare', biomes: ['coastal', 'rainforest', 'ocean'], water: 'sea', group: [1, 3], fear: 4, speed: 0.4, run: 1.2, diet: 'none', build: { l: 0.22, h: 0.3, w: 0.08 }, colors: { body: '#f0b43a', belly: '#ffe49a', accent: '#d8742a' } }),
+  S('anglerfish', 'Deep Anglerfish', 'fish', { rarity: 'rare', biomes: ['ocean'], water: 'sea', active: 'both', fear: 0, speed: 0.6, run: 2, glow: '#7affd8', diet: 'carn', prey: ['tropicfish'], build: { l: 0.7, h: 0.45, w: 0.4 }, colors: { body: '#221c30', belly: '#3a2e4a', accent: '#7affd8' } }),
+  S('lobster', 'Reef Lobster', 'crawler', { rarity: 'uncommon', biomes: ['coastal', 'ocean'], water: 'sea', swim: true, group: [1, 2], fear: 6, speed: 0.6, run: 2.4, build: { l: 0.5, h: 0.2, w: 0.3, kind: 'crab' }, colors: { body: '#b03a2a', belly: '#d8806a', accent: '#f4c0a0' } }),
+  S('octopus', 'Reef Octopus', 'crawler', { rarity: 'rare', biomes: ['coastal', 'ocean'], water: 'sea', swim: true, fear: 7, speed: 0.7, run: 2.8, glow: null, build: { l: 0.45, h: 0.3, w: 0.4, kind: 'crab' }, colors: { body: '#a8466e', belly: '#d88aa8', accent: '#f4d0e0' } }),
+  S('seacrab', 'Deep Crab', 'crawler', { biomes: ['ocean', 'coastal'], water: 'sea', swim: true, group: [2, 4], fear: 5, speed: 0.6, run: 2.6, build: { l: 0.32, h: 0.15, w: 0.28, kind: 'crab' }, colors: { body: '#c8683a', belly: '#e8a070', accent: '#f4d8b0' } }),
 ];
 
 export const BY_ID = Object.fromEntries(SPECIES.map((s) => [s.id, s]));

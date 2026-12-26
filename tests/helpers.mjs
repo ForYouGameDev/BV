@@ -12,7 +12,7 @@ export async function serve() {
   const server = http.createServer(async (req, res) => {
     let name = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (name === '/') name = '/index.html';
-    if (name === '/assets/sounds/index.json') return void res.writeHead(200).end('[]');
+    if (name === '/assets/sounds/index.json' || name === '/assets/audio/index.json') return void res.writeHead(200).end('[]');
     if (name.startsWith('/vendor/')) name = `/node_modules/three/build/${path.basename(name)}`;
     try {
       const body = await readFile(path.join(root, path.normalize(name)));

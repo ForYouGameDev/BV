@@ -7,7 +7,7 @@ export const HOTBAR = [
 ];
 
 export function createHud({ hotbar, toast, debug }, atlasCanvas) {
-  let selected = 0, timer = 0;
+  let selected = 0, timer = 0, onChange = () => {};
   const slots = [...HOTBAR];
 
   function icon(id) {
@@ -42,6 +42,7 @@ export function createHud({ hotbar, toast, debug }, atlasCanvas) {
     selected = (i + slots.length) % slots.length;
     render();
     message(BLOCKS[slots[selected]].name);
+    onChange();
   }
 
   render();
@@ -56,6 +57,10 @@ export function createHud({ hotbar, toast, debug }, atlasCanvas) {
       return select(selected);
     },
     current: () => slots[selected],
+    /** Inventory state for saving: the 9 hotbar block ids and the selected slot. */
+    snapshot: () => ({ slots: [...slots], selected }),
+    restore(snap) { if (!snap || snap.slots?.length !== slots.length) return; slots.splice(0, slots.length, ...snap.slots); selected = snap.selected; render(); },
+    onChange(fn) { onChange = fn; },
     setDebug: (text) => { debug.textContent = text; },
   };
 }

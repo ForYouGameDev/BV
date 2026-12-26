@@ -24,7 +24,8 @@
       </header>
 
       <nav id="m-nav" class="m-panel" data-panel="nav">
-        <button type="button" class="m-btn primary" data-go="play" id="m-play">PLAY</button>
+        <button type="button" class="m-btn primary" id="m-continue" hidden><span>CONTINUE</span><small id="m-continue-sub"></small></button>
+        <button type="button" class="m-btn" data-go="play" id="m-play">NEW WORLD</button>
         <button type="button" class="m-btn" data-go="chars">CHARACTERS</button>
         <button type="button" class="m-btn" data-go="settings">SETTINGS</button>
         <button type="button" class="m-btn" data-go="credits">CREDITS</button>
@@ -32,7 +33,7 @@
       </nav>
 
       <div class="m-panel" data-panel="play" hidden>
-        <h2>Play</h2>
+        <h2>New world</h2>
         <div class="m-modes" role="group" aria-label="Game mode">
           <button type="button" class="m-mode on" data-mode="creative">Creative<small>Build freely, fly, unlimited blocks</small></button>
           <button type="button" class="m-mode" data-mode="survival" disabled>Survival<small>Not in the game yet</small></button>
@@ -41,6 +42,7 @@
           <label for="seed">World seed</label>
           <input id="seed" maxlength="32" autocomplete="off" placeholder="Leave empty for a random world">
           <button type="submit" class="primary m-btn">Start</button>
+          <div id="m-worlds-wrap" hidden><small>Saved worlds</small><div id="m-worlds" class="m-modes"></div></div>
           <button type="button" id="erase" class="link">Erase saved changes for this seed</button>
           <p id="error" role="alert"></p>
         </form>
@@ -112,6 +114,10 @@
         <input id="uw-swim" type="range" min="0.6" max="1.6" step="0.1">
         <label for="uw-audio">Underwater sound volume</label>
         <input id="uw-audio" type="range" min="0" max="1" step="0.1">
+        <label for="uw-veg">Seabed plants density</label>
+        <input id="uw-veg" type="range" min="0" max="1.5" step="0.25">
+        <label for="autosave">Autosave</label>
+        <select id="autosave"><option value="15">Every 15 s</option><option value="30">Every 30 s</option><option value="60">Every 60 s</option><option value="0">Changes only</option></select>
         <label for="uw-creature">Creature sound volume</label>
         <input id="uw-creature" type="range" min="0" max="1" step="0.1">
       </details>

@@ -42,7 +42,7 @@ test('edits pack and unpack exactly', () => {
 test('edits are batched, saved once, and restored into a new session', async () => {
   const adapter = fakeAdapter(), c = clock(), voxels = createVoxels();
   voxels.add(0, 0, chunk()); voxels.add(1, 0, chunk());
-  const save = createWorldSave({ world: 'w', voxels, adapter, getMeta: () => ({ player: { x: 5 } }), ...c });
+  const save = createWorldSave({ world: 'w', voxels, adapter, getMeta: () => ({ player: { x: 5, y: 40, z: 1, yaw: 0, pitch: 0 } }), ...c });
   await save.load();
   voxels.set(1, 5, 1, 4); voxels.set(2, 5, 1, 5); voxels.set(17, 5, 1, 6);
   assert.equal(adapter.writes, 0, 'not written immediately');

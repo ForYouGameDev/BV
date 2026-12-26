@@ -17,6 +17,7 @@
  *   - a full disk or blocked storage keeps the changes in memory, reports once, and retries later
  *   - `adapter` is the storage backend; tests inject an in-memory one
  */
+import { sealMeta, openMeta } from './session.js';
 export const SAVE_VERSION = 1;
 const DB_NAME = 'blockverse', DB_VERSION = 1;
 
@@ -89,12 +90,12 @@ export function createIndexedDbAdapter(factory = globalThis.indexedDB) {
  */
 export function createWorldSave({
   world, voxels, adapter = createIndexedDbAdapter(), getMeta = () => ({}),
-  debounceMs = 2000, maxWaitMs = 10000, retryMs = 30000, onStatus = () => {},
+  metaOptions, debounceMs = 2000, maxWaitMs = 10000, retryMs = 30000, onStatus = () => {},
   setTimer = setTimeout, clearTimer = clearTimeout, now = () => Date.now(),
 }) {
   const dirty = new Set();
   const lockedChunks = new Set();   // chunks stored by a newer version: never overwritten
-  let metaDirty = false, enabled = false, timer = null, firstDirty = 0, saving = null, closed = false, failed = false, savedChunks = 0, lastSaved = 0, meta = null;
+  let lastRecord = null, recovered = false, metaDirty = false, enabled = false, timer = null, firstDirty = 0, saving = null, closed = false, failed = false, savedChunks = 0, lastSaved = 0, meta = null;
   const id = (key) => `${world}|${key}`;
 
   function schedule(delay) {
@@ -115,8 +116,9 @@ export function createWorldSave({
       if (edits && edits.size) put.push({ id: id(key), world, key, v: SAVE_VERSION, edits: packEdits(edits) });
       else remove.push(id(key));
     }
-    const record = { world, v: SAVE_VERSION, updated: now(), ...getMeta() };
+    const record = sealMeta({ world, v: SAVE_VERSION, updated: now(), ...getMeta() }, lastRecord);
     saving = adapter.write({ meta: record, put, remove }).then(() => {
+      lastRecord = record;
       savedChunks += put.length; lastSaved = now();
       if (failed) { failed = false; onStatus({ ok: true }); }
       return true;
@@ -145,7 +147,9 @@ export function createWorldSave({
         const edits = unpackEdits(rec.edits);
         if (edits.size) { voxels.setEdits(rec.key, edits); loaded++; }
       }
-      meta = data.meta && data.meta.v <= SAVE_VERSION ? data.meta : null;
+      const opened = data.meta && data.meta.v <= SAVE_VERSION ? openMeta(data.meta, metaOptions) : { meta: null, source: 'none' };
+      meta = opened.meta; recovered = opened.source === 'backup';
+      lastRecord = opened.source === 'current' ? data.meta : opened.source === 'backup' ? data.meta.prev : null;
       if (data.meta && data.meta.v > SAVE_VERSION) lockedChunks.add('__meta');
       enabled = true;
       voxels.onEdit((key) => {
@@ -159,6 +163,9 @@ export function createWorldSave({
       return { meta, chunks: loaded, locked: lockedChunks.size };
     },
     get meta() { return meta; },
+    get recovered() { return recovered; },
+    /** Request a write soon (inventory change, important progress). */
+    requestFlush(delay = 1500) { if (!enabled || closed) return; metaDirty = true; if (timer === null) schedule(delay); },
     markDirty(key) { if (enabled) dirty.add(key); },
     /** Ask for the player/clock record to be written at the next flush (no block changes needed). */
     touch() { if (enabled) metaDirty = true; },
@@ -166,7 +173,7 @@ export function createWorldSave({
     flush,
     async close() { await flush(); closed = true; if (timer !== null) { clearTimer(timer); timer = null; } },
     async erase() { closed = true; dirty.clear(); await adapter.erase(world); },
-    stats: () => ({ enabled, dirty: dirty.size, saving: Boolean(saving), failed, savedChunks, lastSaved, locked: lockedChunks.size }),
+    stats: () => ({ recovered, enabled, dirty: dirty.size, saving: Boolean(saving), failed, savedChunks, lastSaved, locked: lockedChunks.size }),
   };
   return api;
 }

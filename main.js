@@ -15,12 +15,13 @@ import { createScheduler } from './src/perf/scheduler.js';
 import { createPerfSettings } from './src/perf/settings.js';
 import { createAdaptive, recommendPreset, runBenchmark } from './src/perf/adaptive.js';
 import { createWorldSave, createIndexedDbAdapter } from './src/storage/saves.js';
+import { createWorldIndex, safeRestorePose } from './src/storage/session.js';
 import { meshChunk } from './src/world/mesher.js';
 import { createPlayer, look, updatePlayer } from './src/player/player.js';
 import { breakBlock, placeBlock, target } from './src/player/interaction.js';
 import { createHud } from './src/ui/hud.js';
 import { createSound } from './src/audio/sound.js';
-import { BLOCKS } from './src/blocks/registry.js';
+import { BLOCKS, ID } from './src/blocks/registry.js';
 import { createGenerator } from './src/terrain/generator.js';
 import { createQuality } from './src/core/quality.js';
 import { createAmbience } from './src/audio/ambience.js';
@@ -32,6 +33,7 @@ import { createAnimalAudio } from './src/audio/animals.js';
 import { createAvatar, loadSelection, saveSelection } from './src/characters/avatar.js';
 import { thirdPersonPosition, VIEWS } from './src/player/view.js';
 import { createMenuScene } from './src/menu/scene.js';
+import { createSeabed } from './src/environment/seabed.js';
 import { createUnderwater } from './src/environment/underwater.js';
 import { createFarTerrain } from './src/world/farterrain.js';
 import { MATERIALS, CATALOG } from './src/audio/catalog.js';
@@ -140,14 +142,15 @@ const applyScale = () => {
   renderer.setPixelRatio(Math.max(0.5, Math.min(devicePixelRatio, 1.5) * quality.values.scale));
   renderer.setSize(innerWidth, innerHeight, false);
 };
-let animalAudio = null, wildlife = null, farTerrain = null, avatar = null, menuScene = null, underwater = null;
-const uwCfg = { effects: true, particles: 'MEDIUM', view: 1, swim: 1, audio: 1, creature: 1 };
+let seabed = null, animalAudio = null, wildlife = null, farTerrain = null, avatar = null, menuScene = null, underwater = null;
+const uwCfg = { effects: true, particles: 'MEDIUM', view: 1, swim: 1, audio: 1, creature: 1, veg: 1 };
 try { Object.assign(uwCfg, JSON.parse(storage.get('bv.uw', '{}'))); } catch { /* defaults */ }
-const applyUw = () => { storage.set('bv.uw', JSON.stringify(uwCfg)); underwater?.configure({ effects: uwCfg.effects, particles: uwCfg.particles, viewDistance: uwCfg.view }); animalAudio?.setVolume(uwCfg.creature); };
+const applyUw = () => { storage.set('bv.uw', JSON.stringify(uwCfg)); underwater?.configure({ effects: uwCfg.effects, particles: uwCfg.particles, viewDistance: uwCfg.view }); animalAudio?.setVolume(uwCfg.creature); seabed?.setDensity(uwCfg.veg); seabed?.setEnabled(uwCfg.veg > 0); };
 let viewMode = VIEWS.includes(storage.get('bv.view', 'first')) ? storage.get('bv.view', 'first') : 'first';   // 'first' | 'third' | 'front'
 let stride = 0, wasGround = true, inWater = false, env = null, dragons = null, lastPrompt = '';
 
 const hud = createHud({ hotbar: $('hotbar'), toast: $('toast'), debug: $('debug') }, atlasCanvas);
+hud.onChange(() => session?.save.requestFlush(1500));   // inventory changes are saved soon (debounced)
 let session = null;    // { voxels, pool, streamer, player, seed }
 let safeTimer = 0;
 let shadows = null;
@@ -346,7 +349,7 @@ function teardown() {
   menuScene?.dispose(); menuScene = null; document.body.classList.remove('scene-on'); camera.clearViewOffset(); camera.fov = 72; camera.updateProjectionMatrix();
   shadows?.dispose(); shadows = null;
   discovery?.flush(); particles?.dispose(); particles = null; biomes = null; biomeMap?.close();
-  dragons?.dispose(); dragons = null; avatar?.dispose(); avatar = null; underwater?.dispose(); underwater = null; document.body.classList.remove('swimming'); wildlife?.dispose(); wildlife = null; animalAudio = null; farTerrain?.dispose(); farTerrain = null; session?.farPool?.terminate(); env?.dispose(); env = null;
+  dragons?.dispose(); dragons = null; avatar?.dispose(); avatar = null; underwater?.dispose(); underwater = null; seabed?.dispose(); seabed = null; document.body.classList.remove('swimming'); wildlife?.dispose(); wildlife = null; animalAudio = null; farTerrain?.dispose(); farTerrain = null; session?.farPool?.terminate(); env?.dispose(); env = null;
   panel?.close();
   session?.save.close();
   session?.pool.terminate();
@@ -357,6 +360,7 @@ function teardown() {
 }
 function quit() {
   teardown();
+  renderWorlds();
   setState('menu');
   startMenuWorld();
 }
@@ -372,13 +376,15 @@ function fail(message) {
   $('error').textContent = message;
 }
 
-function start({ menu = false } = {}) {
-  const seed = menu ? 'reworld-menu' : ($('seed').value.trim() || String(Math.floor(Math.random() * 1e9)));
-  if (!menu) { storage.set('blockverse.seed', seed); $('error').textContent = ''; setState('loading'); }
+const worldIndex = createWorldIndex(storage);
+const worldIdOf = (seed) => `${seed}#biomes1`;
+function start({ menu = false, seed: forcedSeed = null } = {}) {
+  const seed = menu ? 'reworld-menu' : (forcedSeed ?? ($('seed').value.trim() || String(Math.floor(Math.random() * 1e9))));
+  if (!menu) { storage.set('blockverse.seed', seed); $('error').textContent = ''; setState('loading'); worldIndex.touch({ world: worldIdOf(seed), seed, mode: 'creative' }); }
 
   const voxels = createVoxels();
   const generator = createGenerator(seed);
-  const worldId = menu ? 'menu#1' : `${seed}#biomes1`;   // new terrain: older saved edits belong to the old world shape, so they are kept but not applied
+  const worldId = menu ? 'menu#1' : worldIdOf(seed);   // new terrain: older saved edits belong to the old world shape, so they are kept but not applied
   discovery = createDiscovery({ storage: menu ? { get: (k, d) => d, set() {} } : storage, world: worldId });
   const init = { type: 'init', seed };
   let inlineReady = false;
@@ -398,13 +404,18 @@ function start({ menu = false } = {}) {
         const sp = menuScene.spot;
         if (sp) { Object.assign(session.player.pos, { x: sp.x + 0.5, y: sp.h + 3, z: sp.z + 0.5 }); }
         session.streamer.setRadius(Math.min(5, radius));
-      } else if (pose && [pose.x, pose.y, pose.z, pose.yaw, pose.pitch].every(Number.isFinite) && pose.y > 0 && pose.y < 400) {
+      } else if (pose) {               // already validated by the save system (finite numbers, sane height)
         Object.assign(session.player.pos, { x: pose.x, y: pose.y, z: pose.z });
         session.player.yaw = pose.yaw; session.player.pitch = pose.pitch;
+        session.pendingPose = pose;     // moved out of terrain / into a safe swim position once its chunk is loaded
+        if (pose.view) { viewMode = pose.view; storage.set('bv.view', viewMode); $('view').value = viewMode; }
+        if (pose.flying) session.player.flying = true;
+        hud.message(session.save.recovered ? 'Restored from the previous checkpoint' : 'Continuing your world', 3000);
       }
+      if (!menu && saved?.inventory) hud.restore(saved.inventory);
       dragons = createDragons({ scene, camera, voxels });
       avatar = createAvatar({ scene, selection: loadSelection(storage) });
-      underwater = createUnderwater({ scene, camera, voxels: () => voxels }); applyUw();
+      underwater = createUnderwater({ scene, camera, voxels: () => voxels }); seabed = createSeabed({ scene, generator, seed }); applyUw();
       dragons.setViewDistance(perf.values.entityDistance);
       {
         const key = `bv.wild.${worldId}`; let seen = [];
@@ -458,7 +469,12 @@ function start({ menu = false } = {}) {
     world: worldId, voxels,
     getMeta: () => {
       const p = session?.player;
-      return { player: p ? { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: p.pitch } : null, env: env ? env.serialize() : null };
+      return {
+        seed, mode: 'creative', health: null,
+        player: p ? { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: p.pitch, swimming: Boolean(p.swim?.swimming), flying: p.flying, crouching: p.crouching, view: viewMode } : null,
+        inventory: hud.snapshot(), character: loadSelection(storage),
+        env: env ? env.serialize() : null,
+      };
     },
     onStatus: (st) => hud.message(st.ok ? 'Saved again' : st.message),
   });
@@ -553,6 +569,11 @@ renderer.setAnimationLoop((now) => {
     profiler.end('biomes');
   }
   dragons.setTint(...env.tint); wildlife?.setTint(...env.tint);
+  if (session.pendingPose) {
+    const pp = session.pendingPose, w = { isLoaded: (x, z) => voxels.isLoaded(x, z), get: (x, y, z) => voxels.get(x, y, z), solid: (id) => BLOCKS[id].solid, water: (id) => BLOCKS[id].liquid && id === ID.water };
+    const r = safeRestorePose(pp, w, { height: player.height });
+    if (r.ready) { player.pos.x = r.x; player.pos.y = r.y; player.pos.z = r.z; player.vel.x = player.vel.y = player.vel.z = 0; session.pendingPose = null; safeSpot = { x: r.x, y: r.y, z: r.z }; }
+  }
   if (state === 'loading' && streamer.stats().meshes >= 9) { setState('playing'); profiler.reset(); playingSince = now; }
 
   if (state === 'playing') {
@@ -630,6 +651,7 @@ renderer.setAnimationLoop((now) => {
       camera.rotation.set(player.pitch, player.yaw, 0);
     }
   }
+  if (seabed) { seabed.setTint(...env.tint); seabed.update(dt, player); }
   underwater?.update(dt, { sunLight: 1 - env.state.night * 0.7 });
   if (!session.menu) avatar?.update(dt, player, { visible: viewMode !== 'first' && state === 'playing' && !dragons.mounted, inWater, tint: env.tint });
   camera.updateMatrixWorld();
@@ -684,18 +706,32 @@ $('seed').value = storage.get('blockverse.seed', '');
 $('radius').min = RENDER_DISTANCE.min;
 $('radius').max = RENDER_DISTANCE.max;
 applyRadius(radius);
-$('start').addEventListener('submit', (e) => {
-  e.preventDefault();
+function beginGame(seed) {
   document.activeElement?.blur();
-  const go = () => { teardown(); start(); if (matchMedia('(pointer: fine)').matches) canvas.requestPointerLock?.(); setTimeout(() => $('menu-fade').classList.remove('on'), 300); };
+  const go = () => { teardown(); start({ seed }); if (matchMedia('(pointer: fine)').matches) canvas.requestPointerLock?.(); setTimeout(() => $('menu-fade').classList.remove('on'), 300); };
   if (session?.menu) { $('menu-fade').classList.add('on'); sound.play('ui_open', 0.6); setTimeout(go, 520); }   // soft fade from the menu scene into loading
   else go();
+}
+$('start').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const typed = $('seed').value.trim(), existing = typed && worldIndex.list().find((w) => w.seed === typed);
+  if (existing) return beginGame(typed);                                  // same seed = same world: resumes its save
+  if (worldIndex.list().length && !confirm('Start a NEW world? Your saved world stays safe; use CONTINUE or the saved worlds list to go back to it.')) return;
+  beginGame(typed || String(Math.floor(Math.random() * 1e9)));
 });
+function renderWorlds() {
+  const last = worldIndex.last(), list = worldIndex.list();
+  $('m-continue').hidden = !last; if (last) $('m-continue').firstElementChild.textContent = `CONTINUE`, $('m-continue-sub').textContent = `seed ${last.seed.slice(0, 14)}`;
+  $('m-worlds').replaceChildren(...list.map((w) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'm-mode'; b.textContent = `Resume: ${w.seed.slice(0, 18)}`; b.addEventListener('click', () => beginGame(w.seed)); return b; }));
+  $('m-worlds-wrap').hidden = !list.length;
+}
+$('m-continue').addEventListener('click', () => { const last = worldIndex.last(); if (last) beginGame(last.seed); });
+renderWorlds();
 
 // ---- underwater settings (pause menu)
-$('uw-effects').checked = uwCfg.effects; $('uw-particles').value = uwCfg.particles; $('uw-view').value = uwCfg.view; $('uw-swim').value = uwCfg.swim; $('uw-audio').value = uwCfg.audio; $('uw-creature').value = uwCfg.creature;
+$('uw-effects').checked = uwCfg.effects; $('uw-particles').value = uwCfg.particles; $('uw-view').value = uwCfg.view; $('uw-swim').value = uwCfg.swim; $('uw-audio').value = uwCfg.audio; $('uw-creature').value = uwCfg.creature; $('uw-veg').value = uwCfg.veg;
 const uwBind = (id, key, conv = (v) => v) => $(id).addEventListener('input', (e) => { uwCfg[key] = conv(e.target.type === 'checkbox' ? e.target.checked : e.target.value); applyUw(); });
-uwBind('uw-effects', 'effects'); uwBind('uw-particles', 'particles'); uwBind('uw-view', 'view', Number); uwBind('uw-swim', 'swim', Number); uwBind('uw-creature', 'creature', Number);
+uwBind('uw-effects', 'effects'); uwBind('uw-particles', 'particles'); uwBind('uw-view', 'view', Number); uwBind('uw-swim', 'swim', Number); uwBind('uw-creature', 'creature', Number); uwBind('uw-veg', 'veg', Number);
 uwBind('uw-audio', 'audio', Number);
 // ---- main menu navigation, characters, menu settings
 const showPanel = (name) => { for (const el of document.querySelectorAll('#menu [data-panel]')) el.hidden = el.dataset.panel !== name; if (name !== 'nav') sound.play('ui_open', 0.4); };
@@ -788,7 +824,7 @@ $('erase').addEventListener('click', async () => {
   const seed = $('seed').value.trim();
   if (!seed) { $('error').textContent = 'Type the world seed whose saved changes you want to erase.'; return; }
   if (!confirm(`Erase all saved changes and the saved position for seed "${seed}"? This cannot be undone.`)) return;
-  try { await createIndexedDbAdapter().erase(seed); $('error').textContent = 'Saved changes erased.'; } catch { $('error').textContent = 'Could not erase the save.'; }
+  try { await createIndexedDbAdapter().erase(worldIdOf(seed)); worldIndex.remove(worldIdOf(seed)); renderWorlds(); $('error').textContent = 'Saved world erased.'; } catch { $('error').textContent = 'Could not erase the save.'; }
 });
 
 // ---- background jobs at their own rates
@@ -802,7 +838,14 @@ scheduler.every(1, () => {
   let sum = 0; for (const v of recent) sum += v;
   adaptive.evaluate(sum / recent.length, percentile(recent, 0.95));
 }, { name: 'adaptive' });
-scheduler.every(30, () => session?.save.touch(), { name: 'save-meta', background: true });
+let autosaveSec = Number(storage.get('bv.autosave', '30')); let autosaveAcc = 0;
+scheduler.every(5, () => { autosaveAcc += 5; if (autosaveSec > 0 && autosaveAcc >= autosaveSec) { autosaveAcc = 0; session?.save.touch(); session?.save.requestFlush(200); } }, { name: 'save-meta', background: true });
+$('autosave').value = String(autosaveSec);
+$('autosave').addEventListener('change', (e) => { autosaveSec = Number(e.target.value); storage.set('bv.autosave', String(autosaveSec)); });
+// Mobile browsers can kill the page without unload events: save on every hint we get (hidden, pagehide, freeze, Capacitor pause).
+document.addEventListener('freeze', () => { session?.save.touch(); session?.save.flush(); });
+globalThis.Capacitor?.Plugins?.App?.addListener('pause', () => { session?.save.touch(); session?.save.flush(); });
+navigator.storage?.persist?.().catch(() => {});           // ask the browser/WebView not to evict the world data
 scheduler.every(60, () => { navigator.getBattery?.().then((b) => adaptive.setBattery({ level: b.level, charging: b.charging })).catch(() => {}); }, { name: 'battery', background: true });
 applyPerf();
 
