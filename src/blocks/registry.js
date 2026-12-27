@@ -2,7 +2,10 @@
  * Block registry. IDs are stored in world data, so never renumber them.
  * tex: [top, side, bottom] tile names from atlas.js.
  */
+import { SHAPES, rotate, FACINGS } from './shapes.js';
 const list = [];
+/** Families of oriented / stateful shaped blocks: base id -> { type, ids } (ids in facing order n,e,s,w). */
+export const FAMILIES = {};
 function def(id, key, name, tex, props = {}) {
   const t = Array.isArray(tex) ? tex : [tex, tex, tex];
   list[id] = Object.freeze({
@@ -135,6 +138,35 @@ def(115, 'lamp', 'Lamp', 'lamp', { hardness: 0.5, sound: 'wood', emissive: true,
 def(116, 'birch_planks', 'Birch Planks', 'birch_planks', wood);
 def(117, 'pine_planks', 'Pine Planks', 'pine_planks', wood);
 def(118, 'stone_bricks', 'Stone Bricks', 'stone_bricks', rock);
+
+// ---- Shaped blocks: ids 119+ (never renumber). Orientation and open/closed state are separate ids. ----
+const shaped = { opaque: false, shaped: true, sound: 'wood', hardness: 2, tool: 'axe' };
+function family(start, type, key, name, tex, boxes, props = {}) {
+  const ids = FACINGS.map((f, k) => start + k);
+  ids.forEach((id, k) => def(id, k ? `${key}_${FACINGS[k]}` : key, name, tex, { ...shaped, boxes: boxes.map((b) => rotate(b, k)), family: type, base: ids[0], ...props }));
+  FAMILIES[ids[0]] = { type, ids };
+  return ids;
+}
+family(119, 'stairs', 'oak_stairs', 'Oak Stairs', 'oak_planks', SHAPES.stairs);
+family(123, 'stairs', 'cobblestone_stairs', 'Cobblestone Stairs', 'cobblestone', SHAPES.stairs, { hardness: 2, tool: 'pickaxe', sound: 'stone' });
+def(127, 'oak_slab', 'Oak Slab', 'oak_planks', { ...shaped, boxes: SHAPES.slab_b, family: 'slab', base: 127 });
+def(128, 'oak_slab_top', 'Oak Slab', 'oak_planks', { ...shaped, boxes: SHAPES.slab_t, family: 'slab', base: 127 });
+def(129, 'cobblestone_slab', 'Cobblestone Slab', 'cobblestone', { ...shaped, hardness: 2, tool: 'pickaxe', sound: 'stone', boxes: SHAPES.slab_b, family: 'slab', base: 129 });
+def(130, 'cobblestone_slab_top', 'Cobblestone Slab', 'cobblestone', { ...shaped, hardness: 2, tool: 'pickaxe', sound: 'stone', boxes: SHAPES.slab_t, family: 'slab', base: 129 });
+FAMILIES[127] = { type: 'slab', ids: [127, 128] }; FAMILIES[129] = { type: 'slab', ids: [129, 130] };
+def(131, 'oak_fence', 'Oak Fence', 'oak_planks', { ...shaped, boxes: SHAPES.post, family: 'fence', base: 131 });
+// Door: 2 blocks high. lower closed 132-135, lower open 136-139, upper closed 140-143, upper open 144-147 (n,e,s,w).
+{
+  const DOOR = 'Oak Door', tex = (half) => ['oak_planks', half, 'oak_planks'];
+  const mk = (start, half, open, other) => FACINGS.forEach((f, k) => def(start + k, `oak_door_${half}_${open ? 'open' : 'closed'}_${f}`, DOOR,
+    tex(half === 'low' ? 'door_low' : 'door_up'), { ...shaped, boxes: SHAPES.door.map((b) => rotate(b, open ? k + 3 : k)), family: 'door', base: 132, half, open, toggle: start + (open ? -4 : 4) + k - 0, partner: 0 }));
+  mk(132, 'low', false); mk(136, 'low', true); mk(140, 'up', false); mk(144, 'up', true);
+  // partner = same state/facing, other half; toggle = same half/facing, other state (overwrites the placeholders above)
+  for (let k = 0; k < 4; k++) for (const [id, partner, toggle] of [[132 + k, 140 + k, 136 + k], [136 + k, 144 + k, 132 + k], [140 + k, 132 + k, 144 + k], [144 + k, 136 + k, 140 + k]]) list[id] = Object.freeze({ ...list[id], partner, toggle });
+  FAMILIES[132] = { type: 'door', ids: [132, 133, 134, 135] };
+}
+def(148, 'lantern', 'Lantern', 'lantern', { ...shaped, hardness: 0.5, tool: null, emissive: true, boxes: SHAPES.lantern, family: 'lantern', base: 148, light: { color: '#ffd27a', radius: 11, flicker: false } });
+def(149, 'campfire', 'Campfire', 'campfire', { ...shaped, hardness: 1, emissive: true, boxes: SHAPES.campfire, family: 'campfire', base: 149, light: { color: '#ff9a3c', radius: 10, flicker: true } });
 
 export const BLOCKS = Object.freeze(list);
 export const ID = Object.freeze(Object.fromEntries(list.map((b) => [b.key, b.id])));

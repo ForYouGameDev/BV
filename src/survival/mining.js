@@ -50,5 +50,6 @@ export function dropsFor(id, stack, r = Math.random) {
     default: break;
   }
   if (k.endsWith('leaves')) { const x = r(); return x < 0.08 && k === 'leaves' ? ONE('apple') : x < 0.28 ? ONE('stick') : x < 0.5 ? ONE(k) : []; }
+  if (b.base !== undefined) return ITEMS[b.base] ? [{ id: b.base, count: 1 }] : [];   // oriented variants drop their base item
   return ITEMS[id] ? ONE(k) : [];
 }

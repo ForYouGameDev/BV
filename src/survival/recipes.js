@@ -28,6 +28,14 @@ registerRecipe({ key: 'bricks', out: I('bricks'), in: [I('brick', 4)], station: 
 registerRecipe({ key: 'sandstone', out: I('sandstone', 2), in: [I('sand', 4)], station: 'table' });
 registerRecipe({ key: 'glass_pane_block', out: I('glass', 2), in: [I('sand', 2), I('coal')], station: 'table' });
 registerRecipe({ key: 'hay', out: I('hay'), in: [I('seeds', 6)], station: 'table' });
+registerRecipe({ key: 'oak_stairs', out: I('oak_stairs', 4), in: [{ any: PLANKS, count: 6 }], station: 'table' });
+registerRecipe({ key: 'cobblestone_stairs', out: I('cobblestone_stairs', 4), in: [I('cobblestone', 6)], station: 'table' });
+registerRecipe({ key: 'oak_slab', out: I('oak_slab', 6), in: [{ any: PLANKS, count: 3 }], station: 'table' });
+registerRecipe({ key: 'cobblestone_slab', out: I('cobblestone_slab', 6), in: [I('cobblestone', 3)], station: 'table' });
+registerRecipe({ key: 'oak_fence', out: I('oak_fence', 3), in: [{ any: PLANKS, count: 4 }, I('stick', 2)], station: 'table' });
+registerRecipe({ key: 'oak_door', out: I('oak_door'), in: [{ any: PLANKS, count: 6 }], station: 'table' });
+registerRecipe({ key: 'lantern', out: I('lantern'), in: [I('torch'), I('iron_ingot')], station: 'table' });
+registerRecipe({ key: 'campfire', out: I('campfire'), in: [I('stick', 3), I('coal'), { any: PLANKS, count: 2 }], station: 'table' });
 for (const [tk, t] of Object.entries(TIERS)) {
   const m = ITEM[t.mat], handle = I('stick', 2);
   const wood = tk === 'wood' ? { any: PLANKS, count: 0 } : null;

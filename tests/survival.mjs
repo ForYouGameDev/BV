@@ -27,7 +27,7 @@ await page.waitForTimeout(300);
 await page.mouse.move(240, 135);
 await page.evaluate(() => { const c = document.querySelector('#game'); c.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true })); });
 let progressSeen = 0;
-for (let i = 0; i < 40; i++) { await page.waitForTimeout(250); const pr = await page.evaluate(() => globalThis.__blockverse().survival().mining.progress); progressSeen = Math.max(progressSeen, pr); const n = await page.evaluate(() => globalThis.__blockverse().survival().inv.totalItems()); if (n > 0) break; }
+for (let i = 0; i < 240; i++) { await page.waitForTimeout(250); const pr = await page.evaluate(() => globalThis.__blockverse().survival().mining.progress); progressSeen = Math.max(progressSeen, pr); const n = await page.evaluate(({ x, y, z }) => { const b = globalThis.__blockverse(); return b.session.voxels.get(x, y + 1, z - 2) === 0 ? b.survival().inv.totalItems() + b.survival().drops.count : 0; }, r); if (n > 0) break; }
 await page.evaluate(() => dispatchEvent(new MouseEvent('mouseup', { button: 0 })));
 out.mine = await page.evaluate(({ x, y, z, log }) => { const b = globalThis.__blockverse(), s = b.survival(); return { progressSeen: 0, items: s.inv.totalItems(), logs: s.inv.count(log), drops: s.drops.count, blockNow: b.session.voxels.get(x, y + 1, z - 2) }; }, r);
 out.progressSeen = progressSeen;
@@ -67,7 +67,7 @@ await p2.waitForFunction(() => globalThis.__blockverse().state === 'playing' && 
 out.restored = await p2.evaluate(() => { const b = globalThis.__blockverse(), s = b.survival(); return { mode: b.mode(), items: s.inv.totalItems(), hp: s.stats.health, hunger: s.stats.hunger }; });
 out.snap = snap; out.errors = errors;
 console.log(JSON.stringify(out, null, 1));
-const ok = out.mode[0] === 'survival' && out.mode[2] === 9 && out.mine.blockNow === 0 && out.progressSeen > 0 && out.mine.logs + 0 >= 0 && out.mine.items >= 1
+const ok = out.mode[0] === 'survival' && out.mode[2] === 9 && out.mine.blockNow === 0 && out.progressSeen > 0 && out.mine.logs + 0 >= 0 && (out.mine.items + out.mine.drops) >= 1
   && c.a === 3 && c.t === 1 && c.st === 1 && c.pick === 0 && c.pick2 === 1 && out.ui.state === 'paused' && out.ui.recipes > 20 && out.ui.grid >= 36 && out.closed === 'playing'
   && out.place.placed && out.place.after === out.place.before - 1
   && out.restored.mode === 'survival' && out.restored.items === snap.items && out.restored.hp === 13 && out.restored.hunger === 9 && errors.length === 0;

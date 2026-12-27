@@ -11,16 +11,38 @@ const bounds = (p, height) => ({
   z: [p.z - HALF_WIDTH, p.z + HALF_WIDTH],
 });
 
-export function collides(voxels, p, height) {
+const FULL = [[0, 0, 0, 1, 1, 1]];
+/** Collision boxes of a solid block (partial blocks like slabs and stairs have their own). */
+const boxesOf = (b) => (b.solid ? (b.boxes ?? FULL) : null);
+
+/** Boxes (cell offset applied) that overlap the player AABB. */
+function overlapping(voxels, p, height, out = null) {
   const b = bounds(p, height);
   for (let x = Math.floor(b.x[0]); x <= Math.floor(b.x[1] - EPS); x++) {
     for (let y = Math.floor(b.y[0]); y <= Math.floor(b.y[1] - EPS); y++) {
       for (let z = Math.floor(b.z[0]); z <= Math.floor(b.z[1] - EPS); z++) {
-        if (BLOCKS[voxels.get(x, y, z)].solid) return true;
+        const boxes = boxesOf(BLOCKS[voxels.get(x, y, z)]);
+        if (!boxes) continue;
+        for (const q of boxes) {
+          if (b.x[0] < x + q[3] && b.x[1] > x + q[0] && b.y[0] < y + q[4] && b.y[1] > y + q[1] && b.z[0] < z + q[5] && b.z[1] > z + q[2]) {
+            if (!out) return true;
+            out.push([x + q[0], y + q[1], z + q[2], x + q[3], y + q[4], z + q[5]]);
+          }
+        }
       }
     }
   }
-  return false;
+  return out ? out.length > 0 : false;
+}
+
+export function collides(voxels, p, height) { return overlapping(voxels, p, height); }
+
+/** Position flush against the boxes that were hit while moving along `axis` by d. */
+function snap(voxels, p, height, axis, d) {
+  const hits = []; overlapping(voxels, p, height, hits);
+  const i = AXES.indexOf(axis);
+  if (axis === 'y') return d < 0 ? Math.max(...hits.map((q) => q[4])) : Math.min(...hits.map((q) => q[1])) - height - EPS;
+  return d > 0 ? Math.min(...hits.map((q) => q[i])) - HALF_WIDTH - EPS : Math.max(...hits.map((q) => q[i + 3])) + HALF_WIDTH + EPS;
 }
 
 /** Would a block placed at (x,y,z) overlap the player? */
@@ -44,10 +66,7 @@ export function moveAndCollide(voxels, p, delta, height, sneak = false) {
       const before = p[axis];
       p[axis] += d;
       if (collides(voxels, p, height)) {
-        // Snap flush against the block face that was hit.
-        if (axis === 'y') p.y = d < 0 ? Math.floor(p.y) + 1 : Math.floor(p.y + height) - height - EPS;
-        else p[axis] = d > 0 ? Math.floor(p[axis] + HALF_WIDTH) - HALF_WIDTH - EPS
-          : Math.floor(p[axis] - HALF_WIDTH) + 1 + HALF_WIDTH + EPS;
+        p[axis] = snap(voxels, p, height, axis, d);
         if (collides(voxels, p, height)) p[axis] = before;
         hit[axis] = true;
       } else if (sneak && axis !== 'y' && !collides(voxels, { x: p.x, y: p.y - 0.05, z: p.z }, height)) {

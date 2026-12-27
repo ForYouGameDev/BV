@@ -11,6 +11,7 @@ import { mineTime, dropsFor, breakable, wearsTool } from './mining.js';
 import { createFurnace, createChest } from './furnace.js';
 import { createDrops } from './drops.js';
 import { target } from '../player/interaction.js';
+import { cellsFor } from './placement.js';
 import { overlapsBlock } from '../player/physics.js';
 
 const key = (x, y, z) => `${x},${y},${z}`;
@@ -48,6 +49,8 @@ export function createSurvival({ scene, voxels, rng = Math.random }) {
       mining.key = null; mining.t = 0; mining.progress = 0;
       const [x, y, z] = hit.block, keys = voxels.set(x, y, z, ID.air);
       if (!keys) return null;
+      const bb = BLOCKS[hit.id];
+      if (bb.partner) { const py = bb.half === 'low' ? y + 1 : y - 1; if (voxels.get(x, py, z) === bb.partner) for (const q of voxels.set(x, py, z, ID.air) ?? []) if (!keys.includes(q)) keys.push(q); }   // the other door half
       for (const d of dropsFor(hit.id, stack, rng)) drops.spawn(d.id, d.count, x + 0.5, y + 0.5, z + 0.5, (rng() - 0.5) * 1.6, 2.6, (rng() - 0.5) * 1.6);
       const e = ents.get(k);
       if (e) {                                                                                      // contents spill out of broken stations
@@ -67,25 +70,36 @@ export function createSurvival({ scene, voxels, rng = Math.random }) {
     useItem(player, { crouching = false } = {}) {
       const hit = target(player, voxels);
       if (hit && !crouching && BLOCKS[hit.id].station) return { open: BLOCKS[hit.id].station, pos: hit.block };
+      if (hit && !crouching && BLOCKS[hit.id].family === 'door') {                              // open / close both halves
+        const d = BLOCKS[hit.id], [x, y, z] = hit.block, oy = d.half === 'low' ? y + 1 : y - 1;
+        const keys = voxels.set(x, y, z, d.toggle); if (!keys) return null;
+        if (BLOCKS[voxels.get(x, oy, z)].family === 'door') for (const k of voxels.set(x, oy, z, BLOCKS[BLOCKS[voxels.get(x, oy, z)].id].toggle) ?? []) if (!keys.includes(k)) keys.push(k);
+        events.push({ type: 'door', open: !d.open, block: hit.block });
+        return { keys, toggled: true };
+      }
       const stack = inv.selectedStack(); if (!stack) return null;
       if (isFood(stack.id)) { if (stats.eat(stack.id)) { inv.consumeFrom(inv.selected); events.push({ type: 'ate', id: stack.id }); return { ate: stack.id }; } return null; }
       const item = ITEMS[stack.id];
       if (!item || item.kind !== 'block' || !hit || !hit.normal.some(Boolean)) return null;
-      const [x, y, z] = hit.block.map((c, i) => c + hit.normal[i]), cur = voxels.get(x, y, z);
-      if (cur !== ID.air && cur !== ID.water && !BLOCKS[cur].plant) return null;
-      if (BLOCKS[stack.id].solid && overlapsBlock(player.pos, player.height, x, y, z)) return null;
-      const keys = voxels.set(x, y, z, stack.id); if (!keys) return null;
+      const spot = hit.block.map((c, i) => c + hit.normal[i]), cells = cellsFor(stack.id, player, hit.normal, spot);
+      for (const [cx, cy, cz, cid] of cells) {
+        const cur = voxels.get(cx, cy, cz);
+        if (cur !== ID.air && cur !== ID.water && !BLOCKS[cur].plant) return null;
+        if (BLOCKS[cid].solid && overlapsBlock(player.pos, player.height, cx, cy, cz)) return null;
+      }
+      let keys = null;
+      for (const [cx, cy, cz, cid] of cells) { const k = voxels.set(cx, cy, cz, cid); if (!k) { for (const [rx, ry, rz] of cells) if (voxels.get(rx, ry, rz) !== ID.air && (rx !== cx || ry !== cy || rz !== cz)) voxels.set(rx, ry, rz, ID.air); return null; } if (!keys) keys = [...k]; else for (const q of k) if (!keys.includes(q)) keys.push(q); }
       inv.consumeFrom(inv.selected); count.rebuilt++;
-      events.push({ type: 'placed', id: stack.id, block: [x, y, z] });
-      return { keys, spot: [x, y, z], id: stack.id };
+      events.push({ type: 'placed', id: stack.id, block: spot });
+      return { keys, spot, id: stack.id };
     },
     /** Placement preview: { spot, valid } for the block the crosshair would place into (or null). */
     preview(player) {
       const stack = inv.selectedStack(), hit = target(player, voxels);
       if (!stack || ITEMS[stack.id]?.kind !== 'block' || !hit || !hit.normal.some(Boolean)) return null;
-      const spot = hit.block.map((c, i) => c + hit.normal[i]), cur = voxels.get(...spot);
-      const free = cur === ID.air || cur === ID.water || BLOCKS[cur].plant;
-      return { spot, valid: free && !(BLOCKS[stack.id].solid && overlapsBlock(player.pos, player.height, ...spot)) };
+      const spot = hit.block.map((c, i) => c + hit.normal[i]), cells = cellsFor(stack.id, player, hit.normal, spot);
+      const valid = cells.every(([x, y, z, id]) => { const cur = voxels.get(x, y, z); return (cur === ID.air || cur === ID.water || BLOCKS[cur].plant) && !(BLOCKS[id].solid && overlapsBlock(player.pos, player.height, x, y, z)); });
+      return { spot, valid };
     },
     /** Drop a whole inventory slot in front of the player. */
     dropSlot(i, player) {

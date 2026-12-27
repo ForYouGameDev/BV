@@ -21,6 +21,7 @@ import { createPlayer, look, updatePlayer } from './src/player/player.js';
 import { breakBlock, placeBlock, target } from './src/player/interaction.js';
 import { createHud } from './src/ui/hud.js';
 import { ITEMS } from './src/survival/items.js';
+import { createLightField } from './src/survival/lights.js';
 import { createSurvival } from './src/survival/game.js';
 import { createSurvivalUi } from './src/ui/survival-ui.js';
 import { createSound } from './src/audio/sound.js';
@@ -154,7 +155,7 @@ let stride = 0, wasGround = true, inWater = false, env = null, dragons = null, l
 
 const hud = createHud({ hotbar: $('hotbar'), toast: $('toast'), debug: $('debug') }, atlasCanvas);
 hud.onChange(() => session?.save.requestFlush(1500));   // inventory changes are saved soon (debounced)
-let survival = null, svUi = null, gameMode = 'creative', selectedMode = storage.get('bv.mode', 'creative') === 'survival' ? 'survival' : 'creative';
+let survival = null, svUi = null, lightField = null, lightTimer = 0, lightScans = 0, gameMode = 'creative', selectedMode = storage.get('bv.mode', 'creative') === 'survival' ? 'survival' : 'creative';
 let session = null;    // { voxels, pool, streamer, player, seed }
 let safeTimer = 0;
 let shadows = null;
@@ -351,7 +352,7 @@ function applyRadius(value) {
 
 /** Frees the current world (game or menu scene) without changing screens. */
 function teardown() {
-  svUi?.dispose(); svUi = null; survival?.dispose(); survival = null; delete document.body.dataset.ui; document.body.dataset.mode = 'creative';
+  svUi?.dispose(); svUi = null; lightField = null; survival?.dispose(); survival = null; delete document.body.dataset.ui; document.body.dataset.mode = 'creative';
   menuScene?.dispose(); menuScene = null; document.body.classList.remove('scene-on'); camera.clearViewOffset(); camera.fov = 72; camera.updateProjectionMatrix();
   shadows?.dispose(); shadows = null;
   discovery?.flush(); particles?.dispose(); particles = null; biomes = null; biomeMap?.close();
@@ -424,7 +425,7 @@ function start({ menu = false, seed: forcedSeed = null, mode: forcedMode = null 
       if (!menu) worldIndex.touch({ world: worldIdOf(seed), seed, mode: gameMode });
       document.body.dataset.mode = gameMode;
       if (!menu && gameMode === 'survival') {
-        survival = createSurvival({ scene, voxels });
+        survival = createSurvival({ scene, voxels }); lightField = createLightField(voxels);
         if (saved?.survival) survival.load(saved.survival);
         svUi = createSurvivalUi({
           scene, hotbar: $('hotbar'), atlasCanvas, survival: () => survival, getPlayer: () => session?.player, message: (t, ms) => hud.message(t, ms),
@@ -655,6 +656,9 @@ renderer.setAnimationLoop((now) => {
     }
     if (survival) {
       survival.drops.setTint(...env.tint);
+      lightTimer -= dt;
+      if (lightTimer <= 0) { lightTimer = 0.5; lightField.scan(player.pos.x, player.pos.y + 1, player.pos.z); lightScans++; }
+      session.streamer.setLights(lightField.lights, Math.min(1, 0.4 + 0.6 * Math.max(env.state.night, biomes?.underground ? 1 : 0)), performance.now() / 1000);
       if (!dragons.mounted && !svUi.isOpen()) {
         eatCool -= dt;
         const held = desktop.held.break || touch.held.break;
@@ -674,8 +678,9 @@ renderer.setAnimationLoop((now) => {
       for (const ev of survival.events.splice(0)) {
         const nm = ITEMS[ev.id]?.name ?? '';
         if (ev.type === 'collect') { hud.message(`+${ev.n} ${nm}`, 900); sound.play('hotbar_select', 0.35); svUi.renderHotbar(); session.save.requestFlush(2500); }
-        else if (ev.type === 'broke') { blockSound('break', ev.id, ev.block); svUi.renderHotbar(); session.save.requestFlush(2500); }
-        else if (ev.type === 'placed') { blockSound('place', ev.id, ev.block); svUi.renderHotbar(); session.save.requestFlush(2500); }
+        else if (ev.type === 'broke') { blockSound('break', ev.id, ev.block); lightTimer = 0; svUi.renderHotbar(); session.save.requestFlush(2500); }
+        else if (ev.type === 'placed') { blockSound('place', ev.id, ev.block); svUi.renderHotbar(); lightTimer = 0; session.save.requestFlush(2500); }
+        else if (ev.type === 'door') { sound.play(ev.open ? 'ui_open' : 'ui_close', 0.5); session.save.requestFlush(2500); }
         else if (ev.type === 'ate') { hud.message(`Ate ${nm}`, 1000); svUi.renderHotbar(); }
         else if (ev.type === 'tool_broke') { hud.message(`${nm} broke!`, 1800); svUi.renderHotbar(); }
         else if (ev.type === 'tool_worn') svUi.renderHotbar();
@@ -745,7 +750,7 @@ renderer.setAnimationLoop((now) => {
     const warn = env.tornado && env.tornadoDistance < 260 ? `  ⚠ TORNADO ${Math.round(env.tornadoDistance)} m` : '';
     const bi = biomes, cl = bi?.climate, bdbg = bi ? ` · ${bi.current.name} · ${cl ? `t ${cl.t.toFixed(2)} m ${cl.m.toFixed(2)}` : ''} · alt ${Math.round(p.y - SEA_LEVEL)}${bi.underground ? ' · cavern' : ''}` : '';
     const shd = shadows?.stats.active ? ` · shadow T${shadows.stats.tier} ${shadows.stats.renders}x ${shadows.stats.avgMs.toFixed(1)}ms` : '';
-    hud.setDebug(`${fps} FPS · ${p.x.toFixed(0)}, ${p.y.toFixed(0)}, ${p.z.toFixed(0)} · ${streamer.stats().meshes} chunks · seed ${session.seed}${bdbg}${shd}${warn}${survival ? ` · ${renderer.info.render.calls} calls · ${renderer.info.render.triangles} tris · drops ${survival.drops.count} · items ${survival.inv.totalItems()} · rebuilds ${survival.count.rebuilt}` : ''}`);
+    hud.setDebug(`${fps} FPS · ${p.x.toFixed(0)}, ${p.y.toFixed(0)}, ${p.z.toFixed(0)} · ${streamer.stats().meshes} chunks · seed ${session.seed}${bdbg}${shd}${warn}${survival ? ` · ${renderer.info.render.calls} calls · ${renderer.info.render.triangles} tris · drops ${survival.drops.count} · items ${survival.inv.totalItems()} · rebuilds ${survival.count.rebuilt} · lights ${lightField.lights.length} (${lightScans} scans)` : ''}`);
     frames = 0;
     fpsTime = 0;
   }

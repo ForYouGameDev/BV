@@ -14,6 +14,7 @@ import { CHUNK, HEIGHT } from '../core/config.js';
 import { BLOCKS, ID } from '../blocks/registry.js';
 import { hash2 } from '../core/noise.js';
 import { tileIndex, COLUMNS } from '../blocks/atlas.js';
+import { rotate, FENCE_ARM } from '../blocks/shapes.js';
 
 const W = CHUNK + 2;
 const LAYER = W * W;
@@ -36,6 +37,8 @@ const AO = [0.48, 0.66, 0.83, 1];
 const OPAQUE = new Uint8Array(BLOCKS.length);
 const PLANT = new Uint8Array(BLOCKS.length), EMIT = new Uint8Array(BLOCKS.length);
 BLOCKS.forEach((b, i) => { OPAQUE[i] = b.opaque ? 1 : 0; PLANT[i] = b.plant ? 1 : 0; EMIT[i] = b.emissive ? 1 : 0; });
+const SHAPED = new Uint8Array(BLOCKS.length), FENCE = new Uint8Array(BLOCKS.length);
+BLOCKS.forEach((b, i) => { SHAPED[i] = b.shaped ? 1 : 0; FENCE[i] = b.family === 'fence' ? 1 : 0; });
 const TREEPART = new Uint8Array(BLOCKS.length);   // leaves, logs, mushroom caps: flagged so shadows can skip them (see streamer.js)
 BLOCKS.forEach((b, i) => { TREEPART[i] = /leaves|_log$|^cap_/.test(b.key) ? 1 : 0; });
 const LEAF = new Uint8Array(BLOCKS.length);
@@ -144,7 +147,7 @@ export function meshChunk(getChunk, { greedy = true, leaf = 1, cx = 0, cz = 0 } 
           cell[a] = s; cell[ua] = i; cell[va] = j;
           const x = cell[0], y = cell[1], z = cell[2];
           const id = vol[at(x, y, z)];
-          if (id === ID.air || PLANT[id]) continue;
+          if (id === ID.air || PLANT[id] || SHAPED[id]) continue;
           const em = EMIT[id];
           const ax = x + nx, ay = y + ny, az = z + nz;
           if (ay < 0) continue;
@@ -199,11 +202,44 @@ export function meshChunk(getChunk, { greedy = true, leaf = 1, cx = 0, cz = 0 } 
     }
   }
 
+
+  /** Partial blocks: every box is drawn as 6 cropped quads (faces lying on the cell border next to an opaque block are skipped). */
+  function emitBoxes(x, y, z, id) {
+    const bl = BLOCKS[id], sky = Math.min(1, skyLight(x, y, z)), em = EMIT[id];
+    const boxes = bl.boxes.slice();
+    if (FENCE[id]) {
+      const dirs = [[1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1]];          // arm rotations 0..3 = e, s, w, n
+      for (let k = 0; k < 4; k++) { const nid = vol[at(x + dirs[k][0], y, z + dirs[k][2])]; if (FENCE[nid] || (OPAQUE[nid] && !SHAPED[nid])) for (const a of FENCE_ARM) boxes.push(rotate(a, k)); }
+    }
+    for (const bx of boxes) {
+      const lo = [bx[0], bx[1], bx[2]], hi = [bx[3], bx[4], bx[5]];
+      for (let fi = 0; fi < 6; fi++) {
+        const face = FACES[fi], { a, ua, va } = FACE_AXES[fi];
+        const plane = face.n[a] > 0 ? hi[a] : lo[a];
+        if ((plane === 0 || plane === 1) && OPAQUE[vol[at(x + face.n[0], y + face.n[1], z + face.n[2])]]) continue;
+        const base = solid.position.length / 3, col = tileIndex(bl.tex[face.tex]) % COLUMNS, row = Math.floor(tileIndex(bl.tex[face.tex]) / COLUMNS);
+        const shade = em ? GLOW : face.shade * sky;
+        for (let k = 0; k < 4; k++) {
+          const [cu, cv] = CORNERS[k], p = [0, 0, 0];
+          p[a] = plane;
+          const cuC = face.u[ua] > 0 ? (cu ? hi[ua] : lo[ua]) : (cu ? lo[ua] : hi[ua]);
+          const cvC = face.v[va] > 0 ? (cv ? hi[va] : lo[va]) : (cv ? lo[va] : hi[va]);
+          p[ua] = cuC; p[va] = cvC;
+          solid.position.push(x + p[0], y + p[1], z + p[2]);
+          solid.uv.push(face.u[ua] > 0 ? cuC : 1 - cuC, face.v[va] > 0 ? cvC : 1 - cvC);
+          solid.tile.push(col, row); solid.color.push(shade, shade, shade);
+        }
+        solid.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    }
+  }
+
   // Plants: two crossed quads per block, slightly jittered so fields do not look like a grid.
   for (let z = 0; z < CHUNK; z++) {
     for (let x = 0; x < CHUNK; x++) {
       for (let y = HEIGHT - 1; y >= 0; y--) {
         const id = vol[at(x, y, z)];
+        if (SHAPED[id]) { emitBoxes(x, y, z, id); continue; }
         if (!PLANT[id]) continue;
         const r1 = hash2(11, x * 31 + y, z), r2 = hash2(23, x, z * 17 + y), r3 = hash2(37, x + y * 5, z);
         const rd = hash2(71, x * 13 + y, z * 29), ox = (r1 - 0.5) * 0.3, oz = (r2 - 0.5) * 0.3;

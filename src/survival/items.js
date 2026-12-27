@@ -9,8 +9,9 @@ export const ITEM = {};             // key -> id
 const reg = (def) => { ITEMS[def.id] = Object.freeze({ stack: 64, kind: 'material', desc: '', ...def }); ITEM[def.key] = def.id; };
 
 for (const b of BLOCKS) {
-  if (!b || b.id === 0 || b.stack === 0 || b.id === 10 || b.id === 11 || b.id === 46) continue;   // air, water, bedrock, lava are not items
-  reg({ id: b.id, key: b.key, name: b.name, kind: 'block', desc: b.plant ? 'Decoration. Place it anywhere.' : 'A building block.' });
+  if (!b || b.id === 0 || b.stack === 0 || b.id === 10 || b.id === 11 || b.id === 46) continue;
+  if (b.base !== undefined && b.base !== b.id) continue;                       // orientation / state variants are not separate items   // air, water, bedrock, lava are not items
+  reg({ id: b.id, key: b.family === 'door' ? 'oak_door' : b.key, name: b.name, kind: 'block', desc: b.plant ? 'Decoration. Place it anywhere.' : 'A building block.' });
 }
 
 let next = 256;

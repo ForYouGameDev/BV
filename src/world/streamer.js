@@ -52,6 +52,21 @@ float shSample(sampler2D tex, mat4 m, vec3 wp) {
 }
 `;
 /** Darkens lit faces that are in shadow. Faces turned away from the light are skipped: they are already dark. */
+// Up to 8 nearby light blocks (torch, lantern, lamp, campfire): additive, albedo-tinted, quadratic falloff. No PointLights.
+const LIGHT_GLSL = `uniform vec4 uLights[8]; uniform vec4 uLightCols[8]; uniform float uLightN, uLightGain, uLightT;
+`;
+const LIGHT_APPLY = `
+  if (uLightN > 0.5) {
+    vec3 lAdd = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+      if (float(i) >= uLightN) break;
+      float lr = uLights[i].w, ld = distance(vWorldPos, uLights[i].xyz);
+      float la = 1.0 - clamp(ld / lr, 0.0, 1.0); la *= la;
+      float lf = 1.0 + uLightCols[i].w * 0.14 * sin(uLightT * 11.0 + float(i) * 1.7 + uLights[i].x * 3.0) * sin(uLightT * 7.3 + uLights[i].z);
+      lAdd += uLightCols[i].rgb * la * lf;
+    }
+    gl_FragColor.rgb += diffuseColor.rgb * lAdd * uLightGain * 1.5 + lAdd * uLightGain * 0.06;
+  }`;
 const shadowApply = (plant) => `
   if (uShStrength > 0.001 && vColor.r < 1.5 && (uShTrees > 0.5 || fract(vTile.x) < 0.25)) {
     vec3 gn = ${plant ? 'uShDir' : 'normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos)))'};
@@ -76,6 +91,7 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
     // Plants: crossed quads. The vertex shader sways them with the wind and bends them away from the player.
     plant: new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }),
   };
+  const lightUniforms = { uLights: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLightCols: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLightN: { value: 0 }, uLightGain: { value: 1 }, uLightT: { value: 0 } };
   const plantUniforms = { uDensity: { value: 1 }, uTime: { value: 0 }, uWindAmp: { value: 0.1 }, uPlayer: { value: new THREE.Vector3(0, -999, 0) }, uBend: { value: 1 } };
   let plantRadius = 4;
   // Low mist: fog that is thickest near a chosen height. Shared by both materials.
@@ -83,7 +99,7 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
   const shadowsOn = Boolean(shadowUniforms);
   for (const [name, material] of Object.entries(materials)) {
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, fogUniforms);
+      Object.assign(shader.uniforms, fogUniforms, lightUniforms);
       if (shadowsOn) Object.assign(shader.uniforms, shadowUniforms);
       if (name === 'plant') {
         Object.assign(shader.uniforms, plantUniforms);
@@ -103,7 +119,7 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
         .replace('#include <common>', 'attribute vec2 tile;\nvarying vec2 vTile;\nvarying float vWorldY;\nvarying vec3 vWorldPos;\n#include <common>')
         .replace('#include <fog_vertex>', '#include <fog_vertex>\n vec4 wpos = modelMatrix * vec4(transformed, 1.0);\n vWorldY = wpos.y; vWorldPos = wpos.xyz;\n vTile = tile;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', 'varying vec2 vTile;\nvarying float vWorldY;\nvarying vec3 vWorldPos;\nuniform float uGroundFog, uFogTop, uFogThick;\n' + (shadowsOn ? SHADOW_GLSL : '') + '#include <common>')
+        .replace('#include <common>', 'varying vec2 vTile;\nvarying float vWorldY;\nvarying vec3 vWorldPos;\nuniform float uGroundFog, uFogTop, uFogThick;\n' + LIGHT_GLSL + (shadowsOn ? SHADOW_GLSL : '') + '#include <common>')
         // A merged quad repeats its block texture: vMapUv counts blocks, fract() picks the spot inside one tile.
         .replace('#include <map_fragment>', `#ifdef USE_MAP
   vec2 blockUv = fract(vMapUv);
@@ -115,7 +131,7 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
   float glowFlag = step(1.5, vColor.r);
   diffuseColor.rgb = mix(diffuseColor.rgb * vColor.rgb, diffuseColor.rgb / max(diffuse, vec3(0.001)) * 1.05, glowFlag);
 #endif`)
-        .replace('#include <fog_fragment>', `${shadowsOn ? shadowApply(name === 'plant') : ''}
+        .replace('#include <fog_fragment>', `${shadowsOn ? shadowApply(name === 'plant') : ''}${LIGHT_APPLY}
 #ifdef USE_FOG
   float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
   float lowMist = clamp((uFogTop - vWorldY) / uFogThick, 0.0, 1.0);
@@ -344,6 +360,12 @@ export function createStreamer({ scene, voxels, pool, atlas, greedy: greedyOpt =
     },
     get options() { return { greedy, cullByFog }; },
     /** Keys of chunks whose meshes changed; the first key is the chunk that was edited. */
+    /** Light blocks near the player (from survival/lights.js). `gain` 0..1 scales them (weaker in daylight). */
+    setLights(list, gain, time) {
+      const n = Math.min(8, list.length);
+      for (let i = 0; i < n; i++) { const L = list[i]; lightUniforms.uLights.value[i].set(L.x, L.y, L.z, L.radius); lightUniforms.uLightCols.value[i].set(L.rgb[0], L.rgb[1], L.rgb[2], L.flicker); }
+      lightUniforms.uLightN.value = n; lightUniforms.uLightGain.value = gain; lightUniforms.uLightT.value = time;
+    },
     markDirty(keys) {
       stamp++;
       keys.forEach((key, i) => {

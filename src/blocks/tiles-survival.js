@@ -1,7 +1,7 @@
 /** Original 16x16 textures for the survival blocks (ores, stations, torch, lamp, planks, stone bricks). */
 import { hash2 } from '../core/noise.js';
 
-export const SURVIVAL_TILES = ['coal_ore', 'iron_ore', 'copper_ore', 'gold_ore', 'diamond_ore', 'crafting_table_top', 'crafting_table_side', 'furnace_front', 'furnace_top', 'chest_top', 'chest_side', 'torch', 'lamp', 'birch_planks', 'pine_planks', 'stone_bricks'];
+export const SURVIVAL_TILES = ['coal_ore', 'iron_ore', 'copper_ore', 'gold_ore', 'diamond_ore', 'crafting_table_top', 'crafting_table_side', 'furnace_front', 'furnace_top', 'chest_top', 'chest_side', 'torch', 'lamp', 'birch_planks', 'pine_planks', 'stone_bricks', 'door_low', 'door_up', 'lantern', 'campfire'];
 const NONE = [0, 0, 0, 0];
 const clamp = (v) => Math.max(0, Math.min(255, v));
 const vary = (rgb, n, amount = 24, a = 255) => [...rgb.map((c) => clamp(c + (n - 0.5) * amount)), a];
@@ -26,6 +26,10 @@ export function survivalTexel(name, x, y, n) {
     case 'birch_planks': return planks([226, 214, 170], [170, 158, 118], x, y, n);
     case 'pine_planks': return planks([132, 96, 62], [84, 58, 36], x, y, n);
     case 'stone_bricks': return y % 8 === 7 || (x + ((y >> 3) % 2) * 8) % 16 === 0 ? vary([84, 86, 92], n, 14) : vary([136, 138, 144], n, 20);
+    case 'door_low': return x < 1 || x > 14 || y < 1 ? vary([84, 58, 32], n) : (x === 7 || x === 8) ? vary([96, 66, 36], n) : x > 11 && y > 6 && y < 10 ? vary([230, 200, 80], n, 14) : planks([164, 120, 70], [112, 80, 44], x, y, n);
+    case 'door_up': return x < 1 || x > 14 || y > 14 ? vary([84, 58, 32], n) : (x === 7 || x === 8) ? vary([96, 66, 36], n) : x > 2 && x < 13 && y > 3 && y < 8 ? vary([150, 200, 230], n, 14, 200) : planks([164, 120, 70], [112, 80, 44], x, y, n);
+    case 'lantern': { const frame = x < 4 || x > 11 || y < 3 || y > 12 || x === 7 || x === 8; return frame ? vary([60, 58, 62], n, 14) : vary([255, 214, 110], n, 22); }
+    case 'campfire': { const log = (y + x) % 5 < 2; const fire = x > 4 && x < 11 && y > 4 && y < 11 && hash2(61, x, y) < 0.8; return fire ? vary(y > 7 ? [255, 190, 50] : [240, 90, 20], n, 30) : log ? vary([100, 70, 40], n, 20) : vary([58, 52, 48], n, 16); }
     default: return null;
   }
 }
