@@ -44,6 +44,7 @@ export function validateMeta(rec, { maxHotbar = 9, validBlock = (id) => Number.i
     : null;
   out.mode = rec.mode === 'survival' ? 'survival' : 'creative';
   out.health = finite(rec.health) ? Math.max(0, Math.min(1000, rec.health)) : null;
+  out.survival = rec.survival && typeof rec.survival === 'object' && !Array.isArray(rec.survival) ? rec.survival : null;   // validated again by survival.load
   if (rec.env !== undefined && (rec.env === null || typeof rec.env !== 'object')) out.env = null;
   if (typeof rec.seed !== 'string') delete out.seed;
   return out;

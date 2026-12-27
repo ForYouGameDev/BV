@@ -6,6 +6,7 @@
  * exactly like the same chunk generated with its neighbours: no cracks at borders, and the same seed always gives
  * the same world. Caves stay below the surface skin, so the ground has no accidental holes.
  */
+import { oreFor } from './ores.js';
 import { CHUNK, HEIGHT, SEA } from '../core/config.js';
 import { createNoise, hash2, hashSeed } from '../core/noise.js';
 import { ID } from '../blocks/registry.js';
@@ -210,6 +211,7 @@ export function createGenerator(seedText) {
         for (let y = 0; y <= h; y++) {
           let id = y === h ? sf.top : y > h - 4 ? sf.filler : sf.deep;
           if (banded && y < h && y > SEA - 6) id = BAND[Math.floor((y + 2 * noise3(wx / 40, 0.5, wz / 40)) / 2 + 40) % BAND.length];
+          if (id === sf.deep && id === ID.stone && y >= 4 && y < h - 3) id = oreFor(seed, wx, y, wz) || id;
           if (y === 0 || (y < 3 && hash2(seed + y, wx, wz) < 0.5)) id = ID.bedrock;
           else if (y >= 4 && y <= h - (h > SEA + 1 ? 5 : 6) && isCave(wx, y, wz)) id = ID.air;
           if (cav && y >= cav.floor && y <= cav.ceiling) id = ID.air;

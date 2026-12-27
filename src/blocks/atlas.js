@@ -1,6 +1,7 @@
 /** Original 16x16 pixel textures, painted at runtime (no image assets). */
 import { hash2 } from '../core/noise.js';
 import { BIOME_TILES, biomeTexel } from './tiles-biome.js';
+import { SURVIVAL_TILES, survivalTexel } from './tiles-survival.js';
 
 export const TILE = 16;
 export const COLUMNS = 8;
@@ -9,6 +10,7 @@ export const TILE_NAMES = [
   'snow', 'ice', 'water', 'bedrock', 'oak_log', 'oak_log_top', 'birch_log', 'pine_log',
   'leaves', 'oak_planks', 'bricks', 'glass',
   ...BIOME_TILES,
+  ...SURVIVAL_TILES,
 ];
 export const ROWS = Math.ceil(TILE_NAMES.length / COLUMNS);
 
@@ -46,7 +48,7 @@ function texel(name, x, y) {
     case 'bricks': return y % 4 === 3 || (x + ((y >> 2) % 2) * 4) % 8 === 0 ? shade([196, 188, 178], 14) : shade([164, 78, 62], 26);
     case 'glass': return x === 0 || y === 0 || x === 15 || y === 15 || x - y === 0 && x > 2 && x < 7
       ? [220, 244, 250, 255] : [0, 0, 0, 0];
-    default: return biomeTexel(name, x, y, n) ?? [255, 0, 255, 255];
+    default: return biomeTexel(name, x, y, n) ?? survivalTexel(name, x, y, n) ?? [255, 0, 255, 255];
   }
 }
 

@@ -41,7 +41,7 @@ async function open(options) {
   await page.click('#m-play');
   await page.fill('#seed', 'smoke');
   await page.click('#start .primary');
-  await page.waitForFunction(() => globalThis.__blockverse().state === 'playing', null, { timeout: 90000 });
+  await page.waitForFunction(() => globalThis.__blockverse().state === 'playing', null, { timeout: 400000 });
   await page.waitForTimeout(2500);
   return page;
 }

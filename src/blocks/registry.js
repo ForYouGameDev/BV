@@ -121,5 +121,20 @@ plant(99, 'mushroom_red', 'Red Mushroom'); plant(100, 'mushroom_glow', 'Glow Mus
 plant(101, 'dead_bush', 'Dead Bush'); plant(102, 'reed', 'Reeds'); plant(103, 'vine', 'Vine');
 plant(104, 'crystal_sprout', 'Crystal Sprout', glow); plant(105, 'bush', 'Bush');
 
+// ---- Survival update: ids 106+ (never renumber) ------------------------------------------
+def(106, 'coal_ore', 'Coal Ore', 'coal_ore', rock);
+def(107, 'iron_ore', 'Iron Ore', 'iron_ore', rock);
+def(108, 'copper_ore', 'Copper Ore', 'copper_ore', rock);
+def(109, 'gold_ore', 'Gold Ore', 'gold_ore', { ...rock, hardness: 3 });
+def(110, 'diamond_ore', 'Diamond Ore', 'diamond_ore', { ...rock, hardness: 3 });
+def(111, 'crafting_table', 'Crafting Table', ['crafting_table_top', 'crafting_table_side', 'oak_planks'], { ...wood, station: 'table' });
+def(112, 'furnace', 'Furnace', ['furnace_top', 'furnace_front', 'furnace_top'], { ...rock, station: 'furnace' });
+def(113, 'chest', 'Chest', ['chest_top', 'chest_side', 'chest_top'], { ...wood, station: 'chest' });
+plant(114, 'torch', 'Torch', { emissive: true, light: { color: '#ffb347', radius: 9, flicker: true } });
+def(115, 'lamp', 'Lamp', 'lamp', { hardness: 0.5, sound: 'wood', emissive: true, light: { color: '#ffe9a0', radius: 12, flicker: false } });
+def(116, 'birch_planks', 'Birch Planks', 'birch_planks', wood);
+def(117, 'pine_planks', 'Pine Planks', 'pine_planks', wood);
+def(118, 'stone_bricks', 'Stone Bricks', 'stone_bricks', rock);
+
 export const BLOCKS = Object.freeze(list);
 export const ID = Object.freeze(Object.fromEntries(list.map((b) => [b.key, b.id])));

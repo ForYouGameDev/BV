@@ -189,3 +189,29 @@ body.swimming #b-jump, body.swimming #b-crouch, body.swimming #b-sprint { font-s
 body.swimming #b-jump::after { content: 'ASCEND'; font-size: 12px; }
 body.swimming #b-crouch::after { content: 'DIVE'; font-size: 12px; }
 body.swimming #b-sprint::after { content: 'BOOST'; font-size: 12px; }
+
+/* ---- Survival UI ---- */
+.sv-bars { position: fixed; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 62px); left: 50%; transform: translateX(-50%); display: flex; gap: 10px; z-index: 3; pointer-events: none; }
+.sv-bar { position: relative; width: min(130px, 34vw); height: 12px; background: rgba(0,0,0,.55); border: 1px solid var(--edge); border-radius: 6px; overflow: hidden; }
+.sv-bar i { position: absolute; inset: 0 auto 0 0; background: #e5484d; } .sv-bar.hg i { background: #d9962b; }
+.sv-bar b { position: absolute; left: 4px; top: -3px; font-size: 11px; } .sv-bar.flash { outline: 2px solid #fff; }
+.sv-mine { position: fixed; left: 50%; top: calc(50% + 22px); width: 70px; height: 6px; margin-left: -35px; background: rgba(0,0,0,.55); border-radius: 3px; display: none; z-index: 3; pointer-events: none; }
+.sv-mine.on { display: block; } .sv-mine i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.sv-invbtn { position: fixed; top: 8px; right: calc(var(--pad) + 52px); height: 40px; padding: 0 12px; z-index: 3; }
+.slot { position: relative; } .slot.held { outline: 2px solid #6cf; }
+.slot .cnt { position: absolute; right: 2px; bottom: 0; font-size: 11px; font-weight: 700; text-shadow: 0 1px 2px #000; }
+.slot .dur { position: absolute; left: 4px; right: 4px; bottom: 2px; height: 3px; background: #0008; } .slot .dur i { display: block; height: 100%; }
+.sv-panel { position: fixed; inset: 0; z-index: 12; background: rgba(6,12,22,.82); display: flex; flex-direction: column; gap: 8px; padding: 10px var(--pad); overflow-y: auto; touch-action: pan-y; }
+.sv-panel[hidden] { display: none; }
+.sv-head { display: flex; justify-content: space-between; align-items: center; } .sv-head button { padding: 8px 16px; }
+.sv-body { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.sv-grid { display: grid; grid-template-columns: repeat(9, minmax(34px, 46px)); gap: 3px; margin: 4px 0 8px; } .sv-grid .slot { width: 100%; }
+.sv-row { display: flex; gap: 6px; margin: 6px 0; } .sv-row button { padding: 8px 14px; } .sv-row .slot { width: 46px; }
+.sv-craft { flex: 1 1 280px; max-height: 60vh; overflow-y: auto; touch-action: pan-y; }
+.sv-rec { display: grid; grid-template-columns: 24px 1fr auto; gap: 2px 8px; align-items: center; padding: 5px; border-bottom: 1px solid var(--edge); opacity: .7; } .sv-rec.ok { opacity: 1; }
+.sv-rec canvas { width: 24px; height: 24px; image-rendering: pixelated; grid-row: span 2; } .sv-rec small, .sv-rec em { grid-column: 2; font-size: 11px; } .sv-rec em { color: #f99; font-style: normal; }
+.sv-rec button { grid-column: 3; grid-row: 1 / span 2; padding: 6px 10px; } .sv-rec button:disabled { opacity: .4; }
+.sv-prog { height: 8px; background: #0008; border-radius: 4px; margin: 4px 0; } .sv-prog i { display: block; height: 100%; background: #ff9a3c; border-radius: 4px; }
+.sv-death { position: fixed; inset: 0; z-index: 14; background: rgba(120,0,0,.6); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; } .sv-death.on { display: flex; }
+body[data-ui="inv"] #paused { display: none !important; }
+body:not([data-mode="survival"]) .sv-bars, body:not([data-mode="survival"]) .sv-invbtn, body:not([data-mode="survival"]) .sv-mine { display: none !important; }
