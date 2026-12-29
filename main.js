@@ -21,6 +21,11 @@ import { createPlayer, look, updatePlayer } from './src/player/player.js';
 import { breakBlock, placeBlock, target } from './src/player/interaction.js';
 import { createHud } from './src/ui/hud.js';
 import { ITEMS } from './src/survival/items.js';
+import { createPost } from './src/post/pipeline.js';
+import { load as loadVisuals, save as saveVisuals, effectiveVisuals, createAdaptive as createVisualAdaptive, clean as cleanVisuals } from './src/post/settings.js';
+import { mountVisualsUi } from './src/ui/visuals-ui.js';
+import { createEditor } from './src/build/edit.js';
+import { createBuildUi } from './src/ui/build-ui.js';
 import { createLightField } from './src/survival/lights.js';
 import { createSurvival } from './src/survival/game.js';
 import { createSurvivalUi } from './src/ui/survival-ui.js';
@@ -113,6 +118,12 @@ document.addEventListener('pointerdown', (e) => {
 }, true);
 const coarse = matchMedia('(pointer: coarse)').matches;
 const quality = createQuality(storage, coarse);
+// ---- post-processing (colour filters, bloom, ...). Everything off = the original direct render path.
+let visuals = loadVisuals(storage);
+const effective = () => effectiveVisuals(visuals, quality.values.preset);
+const post = createPost({ renderer, scene, camera, settings: effective() });
+const visAdaptive = createVisualAdaptive();
+const setVisuals = (patch) => { visuals = cleanVisuals({ ...visuals, ...patch }); saveVisuals(storage, visuals); post.set(effective()); };
 const ambience = createAmbience(sound, storage);
 const materialOf = (id) => (MATERIALS.includes(BLOCKS[id].sound) ? BLOCKS[id].sound : 'stone');
 /** Block sounds play in 3D at the block, so you hear where it happened. */
@@ -155,7 +166,7 @@ let stride = 0, wasGround = true, inWater = false, env = null, dragons = null, l
 
 const hud = createHud({ hotbar: $('hotbar'), toast: $('toast'), debug: $('debug') }, atlasCanvas);
 hud.onChange(() => session?.save.requestFlush(1500));   // inventory changes are saved soon (debounced)
-let survival = null, svUi = null, lightField = null, lightTimer = 0, lightScans = 0, gameMode = 'creative', selectedMode = storage.get('bv.mode', 'creative') === 'survival' ? 'survival' : 'creative';
+let editor = null, buildUi = null, survival = null, svUi = null, lightField = null, lightTimer = 0, lightScans = 0, gameMode = 'creative', selectedMode = storage.get('bv.mode', 'creative') === 'survival' ? 'survival' : 'creative';
 let session = null;    // { voxels, pool, streamer, player, seed }
 let safeTimer = 0;
 let shadows = null;
@@ -327,7 +338,7 @@ const panel = createTestPanel({
     else sound.play(name);
   },
 });
-quality.onChange(() => { applyScale(); applyRadius(quality.values.radius); applyVegetation(); });
+quality.onChange(() => { post.set(effective()); applyScale(); applyRadius(quality.values.radius); applyVegetation(); });
 
 function applyVegetation() {
   const q = quality.values;
@@ -352,6 +363,7 @@ function applyRadius(value) {
 
 /** Frees the current world (game or menu scene) without changing screens. */
 function teardown() {
+  buildUi?.dispose(); buildUi = null; editor = null; delete document.body.dataset.uiBuild;
   svUi?.dispose(); svUi = null; lightField = null; survival?.dispose(); survival = null; delete document.body.dataset.ui; document.body.dataset.mode = 'creative';
   menuScene?.dispose(); menuScene = null; document.body.classList.remove('scene-on'); camera.clearViewOffset(); camera.fov = 72; camera.updateProjectionMatrix();
   shadows?.dispose(); shadows = null;
@@ -438,6 +450,15 @@ function start({ menu = false, seed: forcedSeed = null, mode: forcedMode = null 
           },
         });
         svUi.renderHotbar();
+      }
+      if (!menu) {
+        editor = createEditor({ voxels, markDirty: (k) => session.streamer.markDirty(k), inv: survival ? survival.inv : null });
+        buildUi = createBuildUi({
+          scene, voxels, getPlayer: () => session?.player, getEditor: () => editor, mode: () => gameMode, message: (t, ms) => hud.message(t, ms),
+          getMaterial: () => { const id = survival ? (survival.inv.selectedStack()?.id ?? null) : hud.current(); return id != null && BLOCKS[id] && !BLOCKS[id].liquid && BLOCKS[id].family !== 'door' && id !== ID.air && (!survival || ITEMS[id]?.kind === 'block') ? id : null; },
+          onChange: () => session?.save.requestFlush(2500),
+        });
+        document.body.dataset.uiBuild = '1';
       }
       dragons = createDragons({ scene, camera, voxels });
       avatar = createAvatar({ scene, selection: loadSelection(storage) });
@@ -570,6 +591,7 @@ renderer.setAnimationLoop((now) => {
   profiler.frameStart(now);
   scheduler.tick(dt);
   adaptive.update(dt);
+  if (visuals.adaptive && post.isActive()) { visAdaptive.setBudget(Math.max(24, (1000 / Math.max(10, perf.effectiveFps)) * 1.4)); if (visAdaptive.push(dt * 1000, dt)) post.setLevel(visAdaptive.level); } else if (post.level) { visAdaptive.reset(); post.setLevel(0); }
 
   profiler.begin('streamer');
   streamer.update(player.pos.x, player.pos.z, dt, -Math.sin(player.yaw), -Math.cos(player.yaw), scene.fog.far, eyeView(player));
@@ -698,6 +720,8 @@ renderer.setAnimationLoop((now) => {
     }
   }
 
+  buildUi?.frame();
+
   if (session.menu) {
     const w = env.weather.values;
     if (menuScene?.update(dt, { tint: env.tint, windX: Math.cos(w.windDir) * w.wind * 0.3, windZ: Math.sin(w.windDir) * w.wind * 0.3 }) && !document.body.classList.contains('scene-on')) { document.body.classList.add('scene-on'); applyMenuView(); }
@@ -737,7 +761,7 @@ renderer.setAnimationLoop((now) => {
   outline.visible = Boolean(hit);
   if (hit) outline.position.set(...hit.block);
   profiler.begin('render');
-  renderer.render(scene, camera);
+  post.render(performance.now() / 1000);
   profiler.end('render');
   profiler.frameEnd();
   dashboard.update(dt);
@@ -927,7 +951,7 @@ $('intro').addEventListener('click', () => $('intro').remove());
 
 // Read-only hook for the automated browser test (tests/smoke.mjs).
 if (new URLSearchParams(location.search).has('test')) {
-  globalThis.__blockverse = () => ({ state, session, survival: () => survival, svUi: () => svUi, mode: () => gameMode, menuScene: () => menuScene, viewMode: () => viewMode, avatar: () => avatar, sound, env, dragons, wildlife: () => wildlife, farTerrain: () => farTerrain, ambience, shadows: () => shadows, biomes: () => biomes, discovery: () => discovery, particles: () => particles, generator: () => session && session.generator, space: () => lastSpace, quality, panel, renderer, scene, camera, block: hud.current(), perf, profiler, adaptive, scheduler, dashboard, contextLost: () => contextLost });
+  globalThis.__blockverse = () => ({ state, session, post, setVisuals, visuals: () => visuals, editor: () => editor, buildUi: () => buildUi, survival: () => survival, svUi: () => svUi, mode: () => gameMode, menuScene: () => menuScene, viewMode: () => viewMode, avatar: () => avatar, sound, env, dragons, wildlife: () => wildlife, farTerrain: () => farTerrain, ambience, shadows: () => shadows, biomes: () => biomes, discovery: () => discovery, particles: () => particles, generator: () => session && session.generator, space: () => lastSpace, quality, panel, renderer, scene, camera, block: hud.current(), perf, profiler, adaptive, scheduler, dashboard, contextLost: () => contextLost });
 }
 
 
@@ -955,3 +979,5 @@ for (const el of document.querySelectorAll('[data-d]')) {
   });
 }
 applyDragonCfg();
+
+const visualsUi = mountVisualsUi({ after: $('gfx-menu'), get: () => visuals, set: setVisuals, stats: () => ({ ...post.stats, level: post.level }) });

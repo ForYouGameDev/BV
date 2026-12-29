@@ -184,3 +184,8 @@ Tested = 81 unit tests (incl. tests/biomes.test.mjs) + browser run per biome wit
 - Save/resume: CONTINUE/NEW WORLD/saved-worlds list, inventory+pose+view+swim state, checksum + backup checkpoint, safe restore, autosave setting, lifecycle saves. Verified: 158 node tests + browser `tests/resume.mjs` (close/reopen, CONTINUE, corrupted record -> backup). Not verified: real Android/Capacitor storage, large-world save timing, low-end phones.
 - Seabed plants: placement unit-tested, instances confirmed in the running game (counts), reef screenshot did not show plants in frame (not visually confirmed).
 - 7 new marine species added (data only, existing models). No underwater caves/ruins/caustics/sun shafts yet.
+
+
+## Visual filters / post-processing (docs/VISUALS.md)
+Done+tested: 15 colour filters, bloom, vignette, grain, sharpen, chromatic aberration, FXAA-lite, tone shoulder, effect tiers, auto-reduce, settings UI, save/load, original-path fallback (node + browser tests).
+Not done: SSAO, SSR, DOF, motion blur, light shafts, caustics, time-of-day grading, phone GPU measurements.
