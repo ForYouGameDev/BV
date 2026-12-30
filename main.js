@@ -24,6 +24,8 @@ import { ITEMS } from './src/survival/items.js';
 import { createPost } from './src/post/pipeline.js';
 import { load as loadVisuals, save as saveVisuals, effectiveVisuals, createAdaptive as createVisualAdaptive, clean as cleanVisuals } from './src/post/settings.js';
 import { mountVisualsUi } from './src/ui/visuals-ui.js';
+import { mountSettings } from './src/ui/settings-ui.js';
+import { confirmDialog } from './src/ui/kit.js';
 import { createEditor } from './src/build/edit.js';
 import { createBuildUi } from './src/ui/build-ui.js';
 import { createLightField } from './src/survival/lights.js';
@@ -37,6 +39,7 @@ import { createAmbience } from './src/audio/ambience.js';
 import { createEnvironment } from './src/environment/environment.js';
 import { createTestPanel } from './src/ui/testpanel.js';
 import { createDragons } from './src/dragons/dragons.js';
+import { DRAGONS } from './src/dragons/types.js';
 import { createWildlife } from './src/wildlife/wildlife.js';
 import { createAnimalAudio } from './src/audio/animals.js';
 import { createAvatar, loadSelection, saveSelection } from './src/characters/avatar.js';
@@ -123,7 +126,7 @@ let visuals = loadVisuals(storage);
 const effective = () => effectiveVisuals(visuals, quality.values.preset);
 const post = createPost({ renderer, scene, camera, settings: effective() });
 const visAdaptive = createVisualAdaptive();
-const setVisuals = (patch) => { visuals = cleanVisuals({ ...visuals, ...patch }); saveVisuals(storage, visuals); post.set(effective()); };
+const setVisuals = (patch) => { visuals = cleanVisuals({ ...visuals, ...patch }); saveVisuals(storage, visuals); post.set(effective()); if ('upscale' in patch || 'upsharp' in patch) applyScale(); };
 const ambience = createAmbience(sound, storage);
 const materialOf = (id) => (MATERIALS.includes(BLOCKS[id].sound) ? BLOCKS[id].sound : 'stone');
 /** Block sounds play in 3D at the block, so you hear where it happened. */
@@ -154,7 +157,10 @@ function updateSpace() {
   if (under) sound.loop('underwater', 0.5); else sound.stop('underwater');
 }
 const applyScale = () => {
-  renderer.setPixelRatio(Math.max(0.5, Math.min(devicePixelRatio, 1.5) * quality.values.scale));
+  const base = Math.min(devicePixelRatio, 1.5), sc = quality.values.scale, up = visuals.upscale === 'spatial';
+  // spatial upscaling: the canvas stays at display resolution, the 3D scene is drawn smaller inside the post target and upscaled + sharpened there
+  renderer.setPixelRatio(Math.max(0.5, up ? base * Math.max(1, sc) : base * sc));
+  post.setScale(up ? Math.min(1, sc) : 1); post.setUpscale(up, visuals.upsharp);
   renderer.setSize(innerWidth, innerHeight, false);
 };
 let seabed = null, animalAudio = null, wildlife = null, farTerrain = null, avatar = null, menuScene = null, underwater = null;
@@ -461,6 +467,7 @@ function start({ menu = false, seed: forcedSeed = null, mode: forcedMode = null 
         document.body.dataset.uiBuild = '1';
       }
       dragons = createDragons({ scene, camera, voxels });
+      if (!menu && saved?.dragons?.length) { try { dragons.restore(saved.dragons.filter((d) => DRAGONS[d.type])); } catch (e) { console.warn('dragon restore failed', e); } }
       avatar = createAvatar({ scene, selection: loadSelection(storage) });
       underwater = createUnderwater({ scene, camera, voxels: () => voxels }); seabed = createSeabed({ scene, generator, seed }); applyUw();
       dragons.setViewDistance(perf.values.entityDistance);
@@ -519,7 +526,7 @@ function start({ menu = false, seed: forcedSeed = null, mode: forcedMode = null 
       return {
         seed, mode: gameMode, health: survival ? survival.stats.health : null, survival: survival ? survival.serialize() : null,
         player: p ? { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: p.pitch, swimming: Boolean(p.swim?.swimming), flying: p.flying, crouching: p.crouching, view: viewMode } : null,
-        inventory: hud.snapshot(), character: loadSelection(storage),
+        inventory: hud.snapshot(), character: loadSelection(storage), dragons: dragons ? dragons.serialize() : [],
         env: env ? env.serialize() : null,
       };
     },
@@ -884,6 +891,7 @@ document.addEventListener('visibilitychange', () => {
     scheduler.setActive(true); sound.resume(); profiler.reset(); limiter.reset(); last = performance.now();
   }
 });
+setInterval(() => { if (state === 'playing' && dragons?.count) session?.save.requestFlush(1500); }, 20000);   // dragons move on their own: checkpoint their positions
 addEventListener('pagehide', () => { session?.save.touch(); session?.save.flush(); });
 addEventListener('orientationchange', () => setTimeout(resize, 250));
 
@@ -911,7 +919,7 @@ $('p-restore').addEventListener('click', () => {
 $('erase').addEventListener('click', async () => {
   const seed = $('seed').value.trim();
   if (!seed) { $('error').textContent = 'Type the world seed whose saved changes you want to erase.'; return; }
-  if (!confirm(`Erase all saved changes and the saved position for seed "${seed}"? This cannot be undone.`)) return;
+  if (!(await confirmDialog({ title: 'Erase this world?', message: `All building and progress saved for seed "${seed}" will be deleted. This cannot be undone.`, confirmText: 'Erase', danger: true }))) return;
   try { await createIndexedDbAdapter().erase(worldIdOf(seed)); worldIndex.remove(worldIdOf(seed)); renderWorlds(); $('error').textContent = 'Saved world erased.'; } catch { $('error').textContent = 'Could not erase the save.'; }
 });
 
@@ -951,7 +959,7 @@ $('intro').addEventListener('click', () => $('intro').remove());
 
 // Read-only hook for the automated browser test (tests/smoke.mjs).
 if (new URLSearchParams(location.search).has('test')) {
-  globalThis.__blockverse = () => ({ state, session, post, setVisuals, visuals: () => visuals, editor: () => editor, buildUi: () => buildUi, survival: () => survival, svUi: () => svUi, mode: () => gameMode, menuScene: () => menuScene, viewMode: () => viewMode, avatar: () => avatar, sound, env, dragons, wildlife: () => wildlife, farTerrain: () => farTerrain, ambience, shadows: () => shadows, biomes: () => biomes, discovery: () => discovery, particles: () => particles, generator: () => session && session.generator, space: () => lastSpace, quality, panel, renderer, scene, camera, block: hud.current(), perf, profiler, adaptive, scheduler, dashboard, contextLost: () => contextLost });
+  globalThis.__blockverse = () => ({ settingsUi, state, session, post, setVisuals, visuals: () => visuals, editor: () => editor, buildUi: () => buildUi, survival: () => survival, svUi: () => svUi, mode: () => gameMode, menuScene: () => menuScene, viewMode: () => viewMode, avatar: () => avatar, sound, env, dragons, wildlife: () => wildlife, farTerrain: () => farTerrain, ambience, shadows: () => shadows, biomes: () => biomes, discovery: () => discovery, particles: () => particles, generator: () => session && session.generator, space: () => lastSpace, quality, panel, renderer, scene, camera, block: hud.current(), perf, profiler, adaptive, scheduler, dashboard, contextLost: () => contextLost });
 }
 
 
@@ -980,4 +988,5 @@ for (const el of document.querySelectorAll('[data-d]')) {
 }
 applyDragonCfg();
 
-const visualsUi = mountVisualsUi({ after: $('gfx-menu'), get: () => visuals, set: setVisuals, stats: () => ({ ...post.stats, level: post.level }) });
+const visualsUi = mountVisualsUi({ quality, after: $('gfx-menu'), get: () => visuals, set: setVisuals, stats: () => ({ ...post.stats, level: post.level }) });
+const settingsUi = mountSettings({ storage });   // after every settings control exists: regroups them into tabs

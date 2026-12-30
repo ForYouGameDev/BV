@@ -1,10 +1,14 @@
 :root {
-  --ink: #f4f8ff; --accent: #ffc857; --glass: rgba(14, 24, 40, .72); --edge: rgba(255, 255, 255, .22);
+  /* design tokens: one language for every screen */
+  --c-bg: #0c1626; --c-panel: rgba(14, 24, 40, .78); --c-ink: #f3efe4; --c-mute: #b9c3d2; --c-teal: #3fd0c9; --c-blue: #6aa6ff; --c-gold: #f2c14e; --c-danger: #e5534b;
+  --r-sm: 8px; --r-md: 12px; --r-lg: 18px; --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 18px; --btn-h: 46px; --icon: 24px; --dur: .14s; --shadow: 0 8px 28px rgba(0, 0, 0, .35);
+  --ui: 1; --text: 1; --bs: 1; --bo: 1;
+  --ink: var(--c-ink); --accent: var(--c-gold); --glass: var(--c-panel); --edge: rgba(255, 255, 255, .22);
   --pad: max(14px, env(safe-area-inset-left), env(safe-area-inset-right));
 }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html, body { width: 100%; height: 100%; overflow: hidden; background: #0e1828; color: var(--ink);
-  font: 15px/1.4 system-ui, sans-serif; touch-action: none; user-select: none; }
+  font: calc(15px * var(--text)) / 1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; touch-action: none; user-select: none; }
 #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; border: 1px solid var(--edge); border-radius: 10px; background: var(--glass); }
@@ -231,3 +235,51 @@ body:not([data-ui-build]) .bd-btn { display: none; }
 #visuals-menu .vz-row { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; font-size: 13px; }
 #visuals-menu .vz-s { display: flex; gap: 8px; align-items: center; } #visuals-menu .vz-s input { flex: 1; } #visuals-menu .vz-s b { min-width: 38px; text-align: right; font-size: 12px; }
 #visuals-menu .vz-h { font-weight: 700; margin-top: 10px; opacity: .85; } #visuals-menu .vz-bar { display: flex; gap: 8px; margin: 8px 0; } #visuals-menu .vz-bar button { flex: 1; padding: 10px; }
+
+
+/* ======== UI overhaul: design system, components, accessibility ======== */
+button { transition: transform var(--dur), background var(--dur), border-color var(--dur); min-height: 40px; }
+button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--c-teal); outline-offset: 2px; }
+@media (hover: hover) { .panel button:hover, .m-btn:hover { border-color: var(--c-teal); } }
+button:active { transform: scale(.97); }
+.panel, .m-panel { border-radius: var(--r-lg); box-shadow: var(--shadow); }
+.panel { zoom: var(--ui); } .m-side { zoom: var(--ui); } #hotbar { zoom: var(--ui); border: 1px solid var(--edge); border-radius: var(--r-md); }
+.panel h2 { font-size: calc(19px * var(--text)); letter-spacing: .06em; }
+.panel .primary, .m-btn.primary { background: linear-gradient(180deg, #ffd978, var(--c-gold)); color: #2a1d00; border-color: transparent; }
+.m-mode.on { border-color: var(--c-teal); background: rgba(63, 208, 201, .22); }
+.slot.active { border-color: var(--c-gold); box-shadow: 0 0 0 1px #0008; }
+.panel input[type="range"], .m-panel input[type="range"] { accent-color: var(--c-teal); min-height: 28px; }
+.panel input[type="checkbox"], .m-check input { accent-color: var(--c-teal); width: 20px; height: 20px; }
+.panel small, .m-panel small { color: var(--c-mute); opacity: 1; }
+#paused .panel { width: min(420px, 100%); }
+/* touch controls: user size + opacity (Controls tab) */
+.act { width: calc(62px * var(--bs)); height: calc(62px * var(--bs)); opacity: var(--bo); }
+/* HUD options */
+html.no-debug #debug, html.no-cross #crosshair { display: none; }
+#toast.show { opacity: 1; }
+#toast { padding: 0 var(--pad); } #toast.show::before { content: ''; }
+/* tabs */
+.tab-wrap { display: flex; flex-direction: column; gap: var(--sp-2); }
+.tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; touch-action: pan-x; }
+.tabs::-webkit-scrollbar { display: none; }
+.panel .tab { flex: none; min-height: 44px; padding: 0 14px; border-radius: 999px; font-weight: 700; font-size: calc(13px * var(--text)); }
+.panel .tab.on { background: var(--c-teal); color: #04201f; border-color: transparent; }
+.tab-pane { display: flex; flex-direction: column; gap: 9px; } .tab-pane[hidden] { display: none; }
+.set-row { display: flex; flex-direction: column; gap: 3px; } .set-s { display: flex; align-items: center; gap: 8px; } .set-s input { flex: 1; } .set-s b { min-width: 42px; text-align: right; font-size: 12px; }
+.set-check { display: flex; align-items: center; gap: 10px; min-height: 40px; } .set-h { font-weight: 800; letter-spacing: .08em; font-size: 12px; color: var(--c-teal); margin-top: 6px; }
+.panel .set-reset { background: transparent; }
+#paused details { border: 1px solid var(--edge); border-radius: var(--r-md); padding: 4px 12px; } #paused details > summary { min-height: 44px; display: flex; align-items: center; }
+/* dialog */
+.dlg-back { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(4, 8, 16, .7); touch-action: none; animation: dlgIn var(--dur) ease-out; }
+.dlg { width: min(360px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 18px; background: #101c30; border: 1px solid var(--edge); border-radius: var(--r-lg); box-shadow: var(--shadow); zoom: var(--ui); }
+.dlg h3 { font-size: calc(18px * var(--text)); } .dlg p { color: var(--c-mute); }
+.dlg-row { display: flex; gap: 10px; justify-content: flex-end; } .dlg-btn { min-height: 46px; padding: 0 18px; border-radius: var(--r-md); font-weight: 800; }
+.dlg-btn.primary { background: var(--c-gold); color: #2a1d00; border-color: transparent; } .dlg-btn.danger { background: var(--c-danger); color: #fff; border-color: transparent; }
+@keyframes dlgIn { from { opacity: 0; } to { opacity: 1; } }
+/* accessibility */
+html.hc { --c-panel: rgba(0, 0, 0, .94); --edge: #fff; --c-mute: #fff; }
+html.hc .m-panel { background: rgba(0, 0, 0, .92); border-color: #fff; } html.hc .m-btn, html.hc .m-mode { background: #000; border-color: #fff; }
+html.flat .m-panel, html.flat #testpanel { backdrop-filter: none; -webkit-backdrop-filter: none; }
+html.flat .m-panel { background: rgba(14, 24, 40, .9); }
+html.rm *, html.rm *::before, html.rm *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; scroll-behavior: auto !important; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; transition-duration: .001s !important; } }

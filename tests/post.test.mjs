@@ -59,3 +59,10 @@ test('tiers: OFF is the default and keeps the original path; AUTO follows the gr
   assert.equal(clean({ tier: 'ULTRA' }).tier, 'ULTRA'); assert.equal(clean({ tier: 'x' }).tier, 'OFF');
   const ad = createAdaptive(); ad.setBudget(50); for (let s = 0; s < 6; s++) for (let f = 0; f < 30; f++) ad.push(40, 1 / 30); assert.equal(ad.level, 0, 'a 30 fps cap with a 50 ms budget is not slow');
 });
+
+import { clean as cleanV, DEFAULTS as DV } from '../src/post/settings.js';
+import test2 from 'node:test'; import assert2 from 'node:assert/strict';
+test2('upscale settings validate', () => {
+  assert2.equal(DV.upscale, 'off'); assert2.equal(cleanV({ upscale: 'spatial' }).upscale, 'spatial'); assert2.equal(cleanV({ upscale: 'dlss' }).upscale, 'off');
+  assert2.equal(cleanV({ upsharp: 9 }).upsharp, 1); assert2.equal(cleanV({ upsharp: -1 }).upsharp, 0);
+});

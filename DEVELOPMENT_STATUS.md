@@ -189,3 +189,12 @@ Tested = 81 unit tests (incl. tests/biomes.test.mjs) + browser run per biome wit
 ## Visual filters / post-processing (docs/VISUALS.md)
 Done+tested: 15 colour filters, bloom, vignette, grain, sharpen, chromatic aberration, FXAA-lite, tone shoulder, effect tiers, auto-reduce, settings UI, save/load, original-path fallback (node + browser tests).
 Not done: SSAO, SSR, DOF, motion blur, light shafts, caustics, time-of-day grading, phone GPU measurements.
+
+## Dragon persistence (Phase A)
+Dragons (type, tamed state, taming progress, position, home) are now in the world save (`dragons` in the meta record, validated by `validateDragons`, old saves load with none). Checkpoint every 20 s while dragons exist, plus the usual background/pagehide flush. Tested: 3 node tests + browser close/reopen/CONTINUE (tests/dragon-save.mjs: tamed + wild dragon restored). Not saved: a dragon being ridden at the moment of saving comes back unmounted; wing/flight state resets to circle or ground.
+
+## UI overhaul milestone 1 (docs/UI.md)
+Done+tested: design tokens, confirm dialog + tabs components, tabbed pause settings, accessibility + touch-button options, erase confirmation. Not done: main menu/world/character redesign, inventory/crafting/building UI redesign, HUD restyle, notification system, phone testing.
+
+## Spatial upscaler (docs/VISUALS.md)
+Done+tested in browser (software GL): scale inside one full-size target, CAS-style sharpening, settings UI + save. Not done: temporal upscaling (not feasible without motion vectors), native Vulkan ASR/SGSR (not investigated), phone GPU measurements, CPU/GPU-bound controller changes, DLSS (not possible in WebGL).

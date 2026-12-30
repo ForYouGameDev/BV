@@ -4,7 +4,7 @@ import { DEFAULTS, TIERS } from '../post/settings.js';
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 
-export function mountVisualsUi({ after, get, set, stats }) {
+export function mountVisualsUi({ after, get, set, stats, quality }) {
   const d = el('details'); d.id = 'visuals-menu'; d.append(el('summary', '', 'Visual filters and effects'));
   const refs = [];
   const row = (label, build) => { const l = el('label', 'vz-row'); l.append(el('span', '', label)); const c = build(); l.append(c.input ?? c); refs.push(c); d.append(l); return c; };
@@ -13,6 +13,12 @@ export function mountVisualsUi({ after, get, set, stats }) {
   const check = (key, label) => row(label, () => { const i = el('input'); i.type = 'checkbox'; i.addEventListener('change', () => set({ [key]: i.checked, tier: ['bloom', 'aa'].includes(key) ? 'CUSTOM' : get().tier })); i.sync = () => { i.checked = Boolean(get()[key]); }; i.sync(); return i; });
   const select = (key, label, options) => row(label, () => { const s = el('select'); for (const [v, t] of options) { const o = el('option', '', t); o.value = v; s.append(o); } s.addEventListener('change', () => set({ [key]: s.value })); s.sync = () => { s.value = get()[key]; }; s.sync(); return s; });
 
+  d.append(el('div', 'vz-h', 'Resolution and upscaling'));
+  if (quality) row('Render resolution', () => { const s = el('select'); for (const [v, t] of [[1, 'Native (100%)'], [0.9, 'Quality (90%)'], [0.77, 'Balanced (77%)'], [0.6, 'Performance (60%)']]) { const o = el('option', '', t); o.value = v; s.append(o); }
+    s.addEventListener('change', () => quality.set('scale', Number(s.value))); s.sync = () => { const cur = quality.values.scale; let best = 0, bd = 9; [...s.options].forEach((o, i) => { const dd = Math.abs(Number(o.value) - cur); if (dd < bd) { bd = dd; best = i; } }); s.selectedIndex = best; }; s.sync(); return s; });
+  select('upscale', 'Upscaler', [['off', 'Off (browser scaling)'], ['spatial', 'Spatial upscaler + sharpening']]);
+  slider('upsharp', 'Upscale sharpening', 0, 1, 0.05);
+  d.append(el('small', '', 'Spatial upscaling draws the world at the chosen resolution and enlarges it with edge-aware sharpening. It is not DLSS, FSR or temporal upscaling, which this game cannot use.'));
   d.append(el('div', 'vz-h', 'Colour filters'));
   select('filter', 'Filter', FILTER_KEYS.map((k) => [k, FILTERS[k].name]));
   slider('intensity', 'Filter strength', 0, 1, 0.05); slider('saturation', 'Saturation', 0, 2, 0.05); slider('contrast', 'Contrast', 0.5, 1.6, 0.05); slider('temperature', 'Temperature (cool - warm)', -0.5, 0.5, 0.05);

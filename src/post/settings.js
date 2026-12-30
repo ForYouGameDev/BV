@@ -4,9 +4,9 @@ import { FILTERS } from './presets.js';
 export const DEFAULTS = {
   filter: 'original', intensity: 1, saturation: 1, contrast: 1, temperature: 0,
   bloom: false, bloomThreshold: 1.0, bloomIntensity: 0.6, bloomRadius: 1, bloomQuality: 1,
-  vignette: 0, grain: 0, sharpen: 0, chroma: 0, aa: false, tone: 1, adaptive: true, tier: 'OFF',
+  vignette: 0, grain: 0, sharpen: 0, chroma: 0, aa: false, tone: 1, adaptive: true, tier: 'OFF', upscale: 'off', upsharp: 0.6,
 };
-const LIM = { intensity: [0, 1], saturation: [0, 2], contrast: [0.5, 1.6], temperature: [-0.5, 0.5], bloomThreshold: [0.4, 2], bloomIntensity: [0, 2], bloomRadius: [0.5, 2.5], bloomQuality: [0, 2, 1], vignette: [0, 1], grain: [0, 0.2], sharpen: [0, 1], chroma: [0, 1], tone: [0, 1, 1] };
+const LIM = { intensity: [0, 1], saturation: [0, 2], contrast: [0.5, 1.6], temperature: [-0.5, 0.5], bloomThreshold: [0.4, 2], bloomIntensity: [0, 2], bloomRadius: [0.5, 2.5], bloomQuality: [0, 2, 1], vignette: [0, 1], grain: [0, 0.2], sharpen: [0, 1], chroma: [0, 1], tone: [0, 1, 1], upsharp: [0, 1] };
 const BOOL = ['bloom', 'aa', 'adaptive'];
 
 export function clean(raw) {
@@ -15,6 +15,7 @@ export function clean(raw) {
     if (FILTERS[raw.filter]) out.filter = raw.filter;
     for (const [k, [lo, hi, whole]] of Object.entries(LIM)) { const n = Number(raw[k]); if (raw[k] !== undefined && raw[k] !== null && Number.isFinite(n)) out[k] = Math.min(hi, Math.max(lo, whole ? Math.round(n) : n)); }
     if (raw.tier === 'OFF' || raw.tier === 'AUTO' || raw.tier === 'CUSTOM' || TIERS[raw.tier]) out.tier = raw.tier;
+    if (raw.upscale === 'off' || raw.upscale === 'spatial') out.upscale = raw.upscale;
     for (const k of BOOL) if (typeof raw[k] === 'boolean') out[k] = raw[k];
   }
   return out;

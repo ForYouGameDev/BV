@@ -15,3 +15,8 @@ Settings menu -> "Visual filters and effects". All changes apply live and are sa
 
 ## Not implemented
 SSAO/AO, SSR/water reflections, depth of field, motion blur, light shafts, caustics, time-of-day/biome responsive grading, sunlight/ambient/exposure sliders, per-block selective bloom layers (glow comes from HDR values > threshold; on devices without half-float buffers bloom is less selective).
+
+## Spatial upscaler (added)
+Settings -> Graphics -> Visual filters -> "Resolution and upscaling". With "Spatial upscaler" on and Render resolution below 100%, the canvas stays at display resolution and the 3D scene is drawn into the lower-left part of ONE full-size render target (no reallocation when the dynamic-resolution scale changes), then enlarged in the final pass with a contrast-adaptive sharpening step (clamped to the local range, so no ringing). Bloom, grading etc. work together with it. With it off, the old behaviour (smaller canvas scaled by the browser) is unchanged.
+Tested (tests/upscale.mjs, software GL): canvas stays 480x270 while the scene renders at 60%, mean brightness within 0.1% of native, sharpening 1 gives more edge contrast than 0, 4 scale changes caused 0 target reallocations, 100% scale leaves the pipeline off, bloom works with it.
+NOT DLSS, FSR, SGSR or temporal upscaling (no motion vectors / jitter / history in this renderer). GPU time savings on real phones are NOT measured (software GL timings are not meaningful).
